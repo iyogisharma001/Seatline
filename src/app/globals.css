@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: #09090d;
+  --color-surface: #12121a;
+  --color-raised: #1a1a24;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-muted: #9b9bab;
+  --color-accent: #f5b544;
+  --color-ok: #4ade80;
+  --color-bad: #f87171;
+}
+
+html { color-scheme: dark; }
+body { background: var(--color-canvas); color: #ededf2; }
+::selection { background: var(--color-accent); color: #111; }
+
+@utility card { @apply rounded-2xl border border-line bg-surface; }
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+}
+@utility btn-primary { @apply btn bg-accent text-black hover:brightness-110; }
+@utility btn-ghost { @apply btn border border-line bg-transparent text-zinc-200 hover:bg-white/5; }
+@utility btn-danger { @apply btn border border-bad/40 bg-transparent text-bad hover:bg-bad/10; }
+
+@utility input {
+  @apply w-full rounded-xl border border-line bg-raised px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500
+    outline-none focus:border-accent/70 focus:ring-2 focus:ring-accent/20;
+}
+@utility label { @apply mb-1.5 block text-xs font-medium tracking-wider text-muted uppercase; }
+@utility chip { @apply rounded-full border border-line px-3.5 py-1.5 text-sm text-zinc-300 transition hover:bg-white/5; }
+@utility chip-active { @apply border-accent/60 bg-accent/10 text-accent; }

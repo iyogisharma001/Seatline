@@ -1,0 +1,206 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum EventStatus {
+  DRAFT
+  ON_SALE
+  CANCELLED
+}
+
+enum Category {
+  CONCERT
+  COMEDY
+  THEATRE
+  SPORTS
+  CONFERENCE
+}
+
+enum SeatTier {
+  STANDARD
+  PREMIUM
+}
+
+enum SeatStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role      @default(USER)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  orders       Order[]
+  tickets      Ticket[]
+}
+
+/// Opaque browser sessions. Only a SHA-256 of the cookie token is stored.
+model Session {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Venue {
+  id          String  @id @default(cuid())
+  name        String
+  city        String
+  address     String
+  rows        Int
+  seatsPerRow Int
+  events      Event[]
+}
+
+model Event {
+  id                String      @id @default(cuid())
+  slug              String      @unique
+  title             String
+  subtitle          String      @default("")
+  description       String
+  category          Category
+  status            EventStatus @default(ON_SALE)
+  startsAt          DateTime
+  venueId           String
+  venue             Venue       @relation(fields: [venueId], references: [id])
+  /// Hue (0-359) used to draw the event's generated poster art.
+  hue               Int         @default(260)
+  standardPriceCents Int
+  premiumPriceCents  Int
+  /// The first N rows of the venue are sold at the premium price.
+  premiumRows       Int         @default(2)
+  maxPerOrder       Int         @default(8)
+  createdAt         DateTime    @default(now())
+  seats             EventSeat[]
+  orders            Order[]
+  tickets           Ticket[]
+
+  @@index([status, startsAt])
+}
+
+/// One row per sellable seat of one event. PostgreSQL is the source of truth for
+/// seat state; `version` is a compare-and-set guard on every transition.
+model EventSeat {
+  id         String     @id @default(cuid())
+  eventId    String
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  row        String
+  number     Int
+  label      String
+  tier       SeatTier
+  priceCents Int
+  status     SeatStatus @default(AVAILABLE)
+  orderId    String?
+  order      Order?     @relation(fields: [orderId], references: [id])
+  heldUntil  DateTime?
+  version    Int        @default(0)
+  ticket     Ticket?
+
+  @@unique([eventId, label])
+  @@index([eventId, status])
+  @@index([orderId])
+}
+
+model Order {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  eventId       String
+  event         Event         @relation(fields: [eventId], references: [id])
+  status        OrderStatus   @default(PENDING)
+  /// Seat labels at the time of the hold, kept after the seats are released.
+  seatLabels    String[]
+  subtotalCents Int
+  feeCents      Int
+  totalCents    Int
+  expiresAt     DateTime
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  seats         EventSeat[]
+  payments      Payment[]
+  tickets       Ticket[]
+
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  orderId        String
+  order          Order         @relation(fields: [orderId], references: [id])
+  idempotencyKey String        @unique
+  status         PaymentStatus
+  amountCents    Int
+  providerRef    String?
+  failureReason  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([orderId])
+}
+
+model Ticket {
+  id          String    @id @default(cuid())
+  /// Short, unguessable code printed on the ticket and encoded in its QR.
+  code        String    @unique
+  orderId     String
+  order       Order     @relation(fields: [orderId], references: [id])
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id])
+  seatId      String    @unique
+  seat        EventSeat @relation(fields: [seatId], references: [id])
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  checkedInAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([eventId])
+}
+
+/// Append-only log of domain events (holds, payments, check-ins) for the admin feed.
+model Activity {
+  id        String   @id @default(cuid())
+  type      String
+  message   String
+  eventId   String?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
