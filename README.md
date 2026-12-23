@@ -1,4 +1,4 @@
-# Stagepass: event ticketing without double-booking
+# Seatline: event ticketing without double-booking
 
 [![CI](https://github.com/iyogisharma001/ticket-booking-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/iyogisharma001/ticket-booking-engine/actions/workflows/ci.yml)
 

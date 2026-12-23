@@ -9,7 +9,7 @@ export async function Header() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold tracking-tight">
           <span aria-hidden className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-sm text-black">S</span>
-          Stagepass
+          Seatline
         </Link>
         <nav className="flex items-center gap-1 text-sm">
           <Link href="/" className="rounded-full px-3 py-1.5 text-zinc-300 hover:bg-white/5">Events</Link>

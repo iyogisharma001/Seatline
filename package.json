@@ -1,5 +1,5 @@
 {
-  "name": "ticket-booking-engine",
+  "name": "seatline",
   "version": "2.0.0",
   "private": true,
   "description": "Full-stack event ticketing platform: live seat maps, race-safe seat holds, idempotent checkout, QR tickets, and an admin console with door check-in.",
