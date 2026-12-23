@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type Order, type Payment, type SeatStatus } from '@prisma/client';
 import { prisma } from './db';
 import { config } from './config';
-import { badRequest, conflict, notFound } from './errors';
+import { AppError, badRequest, conflict, notFound } from './errors';
 import { acquireSeatLocks, releaseSeatLocks } from './locks';
 import { charge, type ChargeResult } from './payments';
 import { ticketCode } from './ticket-code';
@@ -150,8 +150,8 @@ async function releaseOrderSeats(tx: Tx, orderId: string): Promise<string[]> {
 }
 
 async function lockOrder(tx: Tx, orderId: string) {
-  const rows = await tx.$queryRaw<Pick<Order, 'id' | 'status' | 'expiresAt' | 'userId' | 'eventId' | 'seatLabels'>[]>`
-    SELECT id, status, "expiresAt", "userId", "eventId", "seatLabels" FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+  const rows = await tx.$queryRaw<Pick<Order, 'id' | 'status' | 'expiresAt' | 'userId' | 'eventId' | 'seatLabels' | 'totalCents'>[]>`
+    SELECT id, status, "expiresAt", "userId", "eventId", "seatLabels", "totalCents" FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
   return rows[0] ?? null;
 }
 
@@ -220,37 +220,37 @@ export async function payOrder(
   const prior = await replay();
   if (prior) return prior;
 
-  const order = await prisma.order.findUnique({ where: { id: orderId } });
-  if (!order || order.userId !== userId) throw notFound('Order');
-  if (order.status === 'PAID') throw conflict('ALREADY_PAID', 'This order is already paid.');
-  if (order.status !== 'PENDING') throw conflict('ORDER_CLOSED', 'This hold was cancelled or has expired.');
-  if (order.expiresAt <= new Date()) {
-    await expireStaleOrders(order.eventId);
-    throw conflict('HOLD_EXPIRED', 'Your hold expired before payment. Please pick your seats again.');
-  }
-  const inFlight = await prisma.payment.findFirst({ where: { orderId, status: 'PROCESSING' } });
-  if (inFlight) {
-    // The same key arriving concurrently is a retry of that payment: replay it rather than refuse.
-    if (inFlight.idempotencyKey === idempotencyKey) return (await replay())!;
-    throw conflict('PAYMENT_IN_PROGRESS', 'A payment for this order is already processing.');
-  }
-
-  let payment: Payment;
+  // The order row is locked while the attempt is recorded, so two attempts can never both reach the gateway.
+  let payment: Payment | null;
   try {
-    payment = await prisma.payment.create({
-      data: { orderId, idempotencyKey, status: 'PROCESSING', amountCents: order.totalCents },
-    });
+    payment = await prisma.$transaction(async (tx) => {
+      const order = await lockOrder(tx, orderId);
+      if (!order || order.userId !== userId) throw notFound('Order');
+      // The same key arriving concurrently is a retry of that payment: replay it rather than refuse.
+      if (await tx.payment.findUnique({ where: { idempotencyKey }, select: { id: true } })) return null;
+      if (order.status === 'PAID') throw conflict('ALREADY_PAID', 'This order is already paid.');
+      if (order.status !== 'PENDING') throw conflict('ORDER_CLOSED', 'This hold was cancelled or has expired.');
+      if (order.expiresAt <= new Date()) {
+        throw conflict('HOLD_EXPIRED', 'Your hold expired before payment. Please pick your seats again.');
+      }
+      const inFlight = await tx.payment.findFirst({ where: { orderId, status: 'PROCESSING' }, select: { id: true } });
+      if (inFlight) throw conflict('PAYMENT_IN_PROGRESS', 'A payment for this order is already processing.');
+      return tx.payment.create({
+        data: { orderId, idempotencyKey, status: 'PROCESSING', amountCents: order.totalCents },
+      });
+    }, TX_OPTIONS);
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const raced = await replay();
-      if (raced) return raced;
-    }
+    if (error instanceof AppError && error.code === 'HOLD_EXPIRED') await expireStaleOrders();
+    // Two orders racing with one key: the unique index lets only the first through.
+    const raced = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? await replay() : null;
+    if (raced) return raced;
     throw error;
   }
+  if (!payment) return (await replay())!;
 
   let result: ChargeResult;
   try {
-    result = await charge({ amountCents: order.totalCents, reference: payment.id, forceDecline: opts.forceDecline });
+    result = await charge({ amountCents: payment.amountCents, reference: payment.id, forceDecline: opts.forceDecline });
   } catch (error) {
     result = { ok: false, reason: `Payment gateway error: ${(error as Error).message}` };
   }
@@ -265,9 +265,11 @@ export async function finalizePayment(paymentId: string, result: ChargeResult): 
   const releasedLocks: { eventId: string; seatIds: string[]; orderId: string }[] = [];
 
   const out = await prisma.$transaction(async (tx) => {
-    const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
-    const order = await lockOrder(tx, payment.orderId);
+    const { orderId } = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { orderId: true } });
+    const order = await lockOrder(tx, orderId);
     if (!order) throw notFound('Order');
+    // Read the payment only once the order is locked: a duplicate notification may have just settled it.
+    const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
     const finish = async (): Promise<PayResult> => ({
       order: await tx.order.findUniqueOrThrow({ where: { id: order.id } }),
       payment: await tx.payment.findUniqueOrThrow({ where: { id: paymentId } }),

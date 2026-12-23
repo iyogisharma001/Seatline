@@ -188,6 +188,28 @@ describe.each(modes)('booking engine ($name)', ({ redisUrl: url }) => {
     expect(replay.payment.status).toBe('REFUNDED');
   });
 
+  it('applies a gateway success once when the notification is delivered several times at once', async () => {
+    const user = await makeUser();
+    const order = await createHold(user.id, event.id, await seatIds(event.id, ['B2']));
+    const payment = await prisma.payment.create({
+      data: { orderId: order.id, idempotencyKey: `dup-${order.id}`, status: 'PROCESSING', amountCents: order.totalCents },
+    });
+    const results = await Promise.all(Array.from({ length: 5 }, () => finalizePayment(payment.id, { ok: true, providerRef: 'mock_dup' })));
+    expect(results.every((r) => r.payment.status === 'SUCCEEDED')).toBe(true);
+    expect(results.filter((r) => !r.replayed)).toHaveLength(1);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('SUCCEEDED');
+    expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(1);
+  });
+
+  it('starts only one charge when several payment attempts race', async () => {
+    const user = await makeUser();
+    const order = await createHold(user.id, event.id, await seatIds(event.id, ['B3']));
+    const results = await Promise.allSettled(['a', 'b', 'c'].map((k) => payOrder(user.id, order.id, `race-${k}-${order.id}`)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const payments = await prisma.payment.findMany({ where: { orderId: order.id } });
+    expect(payments.map((p) => p.status)).toEqual(['SUCCEEDED']);
+  });
+
   it('releases seats when a buyer cancels, and only their own order', async () => {
     const [user, stranger] = await Promise.all([makeUser(), makeUser()]);
     const order = await createHold(user.id, event.id, await seatIds(event.id, ['A2']));
