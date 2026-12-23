@@ -106,6 +106,33 @@ describe.each(modes)('booking engine ($name)', ({ redisUrl: url }) => {
     expect(second.status).toBe('PENDING');
   });
 
+  it('keeps the current hold when the seats picked next are already taken', async () => {
+    const [user, rival] = await Promise.all([makeUser(), makeUser()]);
+    const mine = await createHold(user.id, event.id, await seatIds(event.id, ['A1']));
+    await createHold(rival.id, event.id, await seatIds(event.id, ['A2']));
+    await expectAppError(createHold(user.id, event.id, await seatIds(event.id, ['A1', 'A2'])), 'SEATS_UNAVAILABLE');
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: mine.id } })).status).toBe('PENDING');
+    expect((await prisma.eventSeat.findFirstOrThrow({ where: { eventId: event.id, label: 'A1' } })).orderId).toBe(mine.id);
+  });
+
+  it('lets a buyer change a hold that overlaps the seats they already hold', async () => {
+    const [user, rival] = await Promise.all([makeUser(), makeUser()]);
+    const first = await createHold(user.id, event.id, await seatIds(event.id, ['A1', 'A3']));
+    const second = await createHold(user.id, event.id, await seatIds(event.id, ['A1', 'A2']));
+    expect(second.seatLabels).toEqual(['A1', 'A2']);
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: first.id } })).status).toBe('CANCELLED');
+    await expectAppError(createHold(rival.id, event.id, await seatIds(event.id, ['A1'])), 'SEATS_UNAVAILABLE');
+    expect((await createHold(rival.id, event.id, await seatIds(event.id, ['A3']))).status).toBe('PENDING');
+  });
+
+  it('leaves a buyer with one hold per event when their own requests race', async () => {
+    const user = await makeUser();
+    const ids = await seatIds(event.id, ['A1', 'A2', 'A3', 'A4']);
+    await Promise.allSettled(ids.map((id) => createHold(user.id, event.id, [id])));
+    expect(await prisma.order.count({ where: { userId: user.id, eventId: event.id, status: 'PENDING' } })).toBe(1);
+    expect(await prisma.eventSeat.count({ where: { eventId: event.id, status: 'HELD' } })).toBe(1);
+  });
+
   it('books seats and issues one unique ticket per seat on payment', async () => {
     const user = await makeUser();
     const order = await createHold(user.id, event.id, await seatIds(event.id, ['A3', 'A4']));

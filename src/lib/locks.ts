@@ -7,9 +7,11 @@ import { getRedis } from './redis';
  */
 
 const ACQUIRE = `
+local allowed = { [ARGV[1]] = true }
+for i = 3, #ARGV do allowed[ARGV[i]] = true end
 for i, key in ipairs(KEYS) do
   local owner = redis.call('GET', key)
-  if owner and owner ~= ARGV[1] then return 0 end
+  if owner and not allowed[owner] then return 0 end
 end
 for i, key in ipairs(KEYS) do
   redis.call('SET', key, ARGV[1], 'PX', ARGV[2])
@@ -30,12 +32,14 @@ const key = (eventId: string, seatId: string) => `seat-lock:{${eventId}}:${seatI
 
 export type LockResult = 'acquired' | 'contended' | 'unavailable';
 
-/** Atomically locks every seat for `owner`, or none of them. */
-export async function acquireSeatLocks(eventId: string, seatIds: string[], owner: string, ttlMs: number): Promise<LockResult> {
+/** Atomically locks every seat for `owner`, or none of them. Locks owned by `replaces` are taken over. */
+export async function acquireSeatLocks(
+  eventId: string, seatIds: string[], owner: string, ttlMs: number, replaces: string[] = [],
+): Promise<LockResult> {
   const redis = getRedis();
   if (!redis) return 'unavailable';
   try {
-    const ok = await redis.eval(ACQUIRE, seatIds.length, ...seatIds.map((s) => key(eventId, s)), owner, String(ttlMs));
+    const ok = await redis.eval(ACQUIRE, seatIds.length, ...seatIds.map((s) => key(eventId, s)), owner, String(ttlMs), ...replaces);
     return ok === 1 ? 'acquired' : 'contended';
   } catch {
     return 'unavailable';

@@ -55,7 +55,7 @@ export async function getSeatMap(eventId: string, viewerId?: string): Promise<Se
 
 /* --------------------------------------------------------------------- holds */
 
-type LockedSeat = { id: string; label: string; status: SeatStatus; heldUntil: Date | null; priceCents: number };
+type LockedSeat = { id: string; label: string; status: SeatStatus; heldUntil: Date | null; priceCents: number; orderId: string | null };
 
 /**
  * Holds 1..maxPerOrder seats for one buyer as a PENDING order.
@@ -64,7 +64,7 @@ type LockedSeat = { id: string; label: string; status: SeatStatus; heldUntil: Da
  *    requests are rejected here without touching PostgreSQL.
  * 2. PostgreSQL (authoritative): the seat rows are locked FOR UPDATE in a stable
  *    order, checked, and flipped to HELD with a conditional update. If any seat
- *    was taken the whole transaction rolls back.
+ *    was taken the whole transaction rolls back, and any earlier hold survives.
  */
 export async function createHold(userId: string, eventId: string, rawSeatIds: string[]) {
   const seatIds = [...new Set(rawSeatIds)].sort();
@@ -79,34 +79,51 @@ export async function createHold(userId: string, eventId: string, rawSeatIds: st
 
   await expireStaleOrders(eventId);
 
-  // Selecting new seats replaces the buyer's previous unpaid hold for this event.
-  const previous = await prisma.order.findMany({ where: { userId, eventId, status: 'PENDING' }, select: { id: true } });
-  for (const p of previous) await cancelOrder(userId, p.id).catch(() => undefined);
+  // New seats replace the buyer's current unpaid hold, so its own locks must not count as contention.
+  const current = await prisma.order.findMany({ where: { userId, eventId, status: 'PENDING' }, select: { id: true } });
 
   const orderId = randomUUID();
   const ttlMs = config.holdMinutes * 60_000;
   const expiresAt = new Date(Date.now() + ttlMs);
 
-  const lock = await acquireSeatLocks(eventId, seatIds, orderId, ttlMs);
+  const lock = await acquireSeatLocks(eventId, seatIds, orderId, ttlMs, current.map((o) => o.id));
   if (lock === 'contended') {
     throw conflict('SEATS_UNAVAILABLE', 'Someone else is checking out one of those seats. Pick different seats.');
   }
 
   try {
-    const order = await prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<LockedSeat[]>`
-        SELECT id, label, status, "heldUntil", "priceCents"
-        FROM "EventSeat"
-        WHERE "eventId" = ${eventId} AND id = ANY(${seatIds})
+    const { order, replaced } = await prisma.$transaction(async (tx) => {
+      // One hold at a time per buyer, so parallel requests cannot collect more than maxPerOrder seats.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
+      const previous = await tx.$queryRaw<{ id: string; seatLabels: string[] }[]>`
+        SELECT id, "seatLabels" FROM "Order"
+        WHERE "userId" = ${userId} AND "eventId" = ${eventId} AND status = 'PENDING'
         ORDER BY id
         FOR UPDATE`;
+      const previousIds = previous.map((o) => o.id);
+
+      // Lock old and new seats together in id order, so buyers swapping seats cannot deadlock.
+      const locked = await tx.$queryRaw<LockedSeat[]>`
+        SELECT id, label, status, "heldUntil", "priceCents", "orderId"
+        FROM "EventSeat"
+        WHERE "eventId" = ${eventId} AND (id = ANY(${seatIds}) OR "orderId" = ANY(${previousIds}))
+        ORDER BY id
+        FOR UPDATE`;
+      const rows = locked.filter((r) => seatIds.includes(r.id));
       if (rows.length !== seatIds.length) throw badRequest('One or more seats do not exist for this event.', 'SEAT_NOT_FOUND');
 
       const now = new Date();
-      const taken = rows.filter((r) => r.status === 'BOOKED' || (r.status === 'HELD' && r.heldUntil && r.heldUntil > now));
+      const taken = rows.filter((r) => r.status === 'BOOKED'
+        || (r.status === 'HELD' && r.heldUntil && r.heldUntil > now && !previousIds.includes(r.orderId ?? '')));
       if (taken.length) {
         const labels = taken.map((r) => r.label).sort(naturalLabelSort).join(', ');
         throw conflict('SEATS_UNAVAILABLE', `Already taken: ${labels}. Pick different seats.`);
+      }
+
+      const replaced: { orderId: string; seatIds: string[] }[] = [];
+      for (const old of previous) {
+        replaced.push({ orderId: old.id, seatIds: await closeHold(tx, old.id) });
+        await log(tx, 'hold.cancelled', `Released ${old.seatLabels.join(', ')}`, { eventId, userId });
       }
 
       const subtotalCents = rows.reduce((sum, r) => sum + r.priceCents, 0);
@@ -129,8 +146,9 @@ export async function createHold(userId: string, eventId: string, rawSeatIds: st
       if (updated.count !== seatIds.length) throw conflict('SEATS_UNAVAILABLE', 'A seat was just taken. Pick different seats.');
 
       await log(tx, 'hold.created', `Held ${created.seatLabels.join(', ')}`, { eventId, userId });
-      return created;
+      return { order: created, replaced };
     }, TX_OPTIONS);
+    for (const old of replaced) await releaseSeatLocks(eventId, old.seatIds, old.orderId);
     return { ...order, locking: lock === 'acquired' ? 'redis+postgres' : 'postgres' };
   } catch (error) {
     if (lock === 'acquired') await releaseSeatLocks(eventId, seatIds, orderId);
@@ -149,6 +167,12 @@ async function releaseOrderSeats(tx: Tx, orderId: string): Promise<string[]> {
   return seats.map((s) => s.id);
 }
 
+/** Cancels an order whose row is already locked. Returns the seats it released. */
+async function closeHold(tx: Tx, orderId: string): Promise<string[]> {
+  await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED' } });
+  return releaseOrderSeats(tx, orderId);
+}
+
 async function lockOrder(tx: Tx, orderId: string) {
   const rows = await tx.$queryRaw<Pick<Order, 'id' | 'status' | 'expiresAt' | 'userId' | 'eventId' | 'seatLabels' | 'totalCents'>[]>`
     SELECT id, status, "expiresAt", "userId", "eventId", "seatLabels", "totalCents" FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
@@ -161,8 +185,7 @@ export async function cancelOrder(userId: string, orderId: string): Promise<void
     const order = await lockOrder(tx, orderId);
     if (!order || order.userId !== userId) throw notFound('Order');
     if (order.status !== 'PENDING') throw conflict('ORDER_CLOSED', 'Only an unpaid hold can be cancelled.');
-    await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED' } });
-    const released = await releaseOrderSeats(tx, orderId);
+    const released = await closeHold(tx, orderId);
     await log(tx, 'hold.cancelled', `Released ${order.seatLabels.join(', ')}`, { eventId: order.eventId, userId });
     return { eventId: order.eventId, seatIds: released };
   }, TX_OPTIONS);
