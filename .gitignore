@@ -1,6 +1,11 @@
 node_modules/
+.next/
+out/
 dist/
-.env
-.env.production
-.env.*.local
 coverage/
+.env
+.env.*.local
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/

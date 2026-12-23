@@ -1,3 +1,5 @@
+name: ticketing-v2
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -5,78 +7,38 @@ services:
       POSTGRES_USER: booking
       POSTGRES_PASSWORD: booking
       POSTGRES_DB: booking
-    ports: ["5432:5432"]
+    ports: ["5434:5432"]
     volumes: ["postgres_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U booking -d booking"]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 30
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    ports: ["6379:6379"]
-    volumes: ["redis_data:/data"]
+    ports: ["6380:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 30
 
-  rabbitmq:
-    image: rabbitmq:3.13-management-alpine
-    environment:
-      RABBITMQ_DEFAULT_USER: booking
-      RABBITMQ_DEFAULT_PASS: booking
-    ports: ["5672:5672", "15672:15672"]
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  api:
+  # Full app. For local development run only postgres + redis and use `npm run dev`.
+  app:
     build: .
-    restart: unless-stopped
-    command: ["node", "dist/server.js"]
+    profiles: ["app"]
     environment:
-      NODE_ENV: development
-      PORT: 3000
-      DATABASE_URL: postgres://booking:booking@postgres:5432/booking
+      DATABASE_URL: postgresql://booking:booking@postgres:5432/booking
       REDIS_URL: redis://redis:6379
-      AMQP_URL: amqp://booking:booking@rabbitmq:5672
-      HOLD_TTL_SECONDS: 300
-      WAITING_ROOM_CAPACITY: 100
-      RATE_LIMIT_USER_MAX: 30
-      RATE_LIMIT_IP_MAX: 100
-      RATE_LIMIT_WINDOW_SECONDS: 60
+      HOLD_MINUTES: 8
       MOCK_PAYMENT_FAILURE_RATE: 0
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
-      TRUST_PROXY: "false"
-      DEMO_IDENTITY_ENABLED: "true"
+      BOOKING_FEE_CENTS: 150
+      SEED_DEMO_DATA: "true"
     ports: ["3000:3000"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
-
-  worker:
-    build: .
-    restart: unless-stopped
-    command: ["node", "dist/worker.js"]
-    environment:
-      NODE_ENV: development
-      DATABASE_URL: postgres://booking:booking@postgres:5432/booking
-      REDIS_URL: redis://redis:6379
-      AMQP_URL: amqp://booking:booking@rabbitmq:5672
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
 
 volumes:
   postgres_data:
-  redis_data:
