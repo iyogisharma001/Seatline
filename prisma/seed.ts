@@ -4,6 +4,9 @@
  *
  * The admin login comes from ADMIN_EMAIL and ADMIN_PASSWORD and is updated on
  * every run. Without them no admin is created.
+ *
+ * With --demo (used by the Vercel build) it seeds a single event far in the
+ * future and no buyer login, and later runs keep that event's date ahead.
  */
 import { PrismaClient, type Category } from '@prisma/client';
 import { syncAdminAccount } from '../src/lib/admin-account';
@@ -12,6 +15,9 @@ import { buildSeats, slugify } from '../src/lib/seating';
 import { ticketCode } from '../src/lib/ticket-code';
 
 const prisma = new PrismaClient();
+const demo = process.argv.includes('--demo');
+const DEMO_EVENT = 'midnight-frequencies';
+const DEMO_DAYS_AHEAD = 365;
 
 const day = 86_400_000;
 const at = (daysAhead: number, hour: number) => {
@@ -24,12 +30,19 @@ async function main() {
   const admin = await syncAdminAccount(prisma, process.env);
   console.log(admin ? 'Admin account is up to date.' : 'No admin account: set ADMIN_EMAIL and ADMIN_PASSWORD to create one.');
 
+  if (demo) {
+    const moved = await prisma.event.updateMany({
+      where: { slug: DEMO_EVENT, startsAt: { lt: at(DEMO_DAYS_AHEAD / 2, 0) } },
+      data: { startsAt: at(DEMO_DAYS_AHEAD, 20) },
+    });
+    if (moved.count) console.log('Moved the demo event a year ahead.');
+  }
   if ((await prisma.event.count()) > 0) {
     console.log('Seed skipped: events already exist.');
     return;
   }
 
-  const fan = await prisma.user.upsert({
+  const fan = demo ? null : await prisma.user.upsert({
     where: { email: 'fan@demo.test' },
     update: {},
     create: { email: 'fan@demo.test', name: 'Sam Fan', passwordHash: await hashPassword('fan-demo-123') },
@@ -48,7 +61,7 @@ async function main() {
     prisma.venue.create({ data: { name: 'Riverside Arena', city: 'Delhi', address: 'Gate 3, Yamuna Sports Complex', rows: 12, seatsPerRow: 20 } }),
   ]);
 
-  const events: {
+  const allEvents: {
     title: string; subtitle: string; description: string; category: Category; venueId: string;
     startsAt: Date; standard: number; premium: number; premiumRows: number; hue: number; soldShare: number;
   }[] = [
@@ -84,6 +97,7 @@ async function main() {
     },
   ];
 
+  const events = demo ? allEvents.filter((e) => slugify(e.title) === DEMO_EVENT).map((e) => ({ ...e, startsAt: at(DEMO_DAYS_AHEAD, 20) })) : allEvents;
   const venues = new Map([hall, club, arena].map((v) => [v.id, v]));
   for (const spec of events) {
     const venue = venues.get(spec.venueId)!;
@@ -105,7 +119,7 @@ async function main() {
     const toSell = all.filter((_, i) => pseudoRandom(event.slug, i) < spec.soldShare);
     for (let i = 0; i < toSell.length; i += 4) {
       // The demo buyer gets one small order at two events; everything else belongs to the crowd.
-      const buyer = i === 0 && fanEvents.has(event.slug) ? fan : crowd;
+      const buyer = i === 0 && fan && fanEvents.has(event.slug) ? fan : crowd;
       const group = toSell.slice(i, i + (buyer === fan ? 2 : 4));
       const subtotal = group.reduce((s, seat) => s + seat.priceCents, 0);
       const fee = 150 * group.length;
@@ -123,7 +137,7 @@ async function main() {
     }
     await prisma.activity.create({ data: { type: 'event.created', message: `Created "${event.title}"`, eventId: event.id, userId: admin?.id } });
   }
-  console.log(`Seeded ${events.length} events. Demo buyer: fan@demo.test / fan-demo-123`);
+  console.log(`Seeded ${events.length} event(s).${fan ? ' Demo buyer: fan@demo.test / fan-demo-123' : ''}`);
 }
 
 /** Deterministic 0..1 value so reseeding produces the same seat pattern. */
