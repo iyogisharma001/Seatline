@@ -19,7 +19,8 @@
     "db:reset": "prisma migrate reset --force",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "bench": "tsx --env-file=.env scripts/benchmark.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

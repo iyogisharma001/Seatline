@@ -61,7 +61,7 @@ type LockedSeat = { id: string; label: string; status: SeatStatus; heldUntil: Da
  * Holds 1..maxPerOrder seats for one buyer as a PENDING order.
  *
  * 1. Redis (optional): one Lua script locks every seat key or none. Contended
- *    requests are rejected here without touching PostgreSQL.
+ *    requests are rejected here instead of queueing on row locks.
  * 2. PostgreSQL (authoritative): the seat rows are locked FOR UPDATE in a stable
  *    order, checked, and flipped to HELD with a conditional update. If any seat
  *    was taken the whole transaction rolls back, and any earlier hold survives.
