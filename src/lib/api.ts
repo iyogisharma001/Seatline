@@ -24,12 +24,19 @@ export function route<C>(handler: Handler<C>): Handler<C> {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         return NextResponse.json({ error: { code: 'DUPLICATE', message: 'That record already exists.' } }, { status: 409 });
       }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'That record does not exist.' } }, { status: 404 });
+      }
       console.error(error);
       return NextResponse.json({ error: { code: 'INTERNAL', message: 'Something went wrong.' } }, { status: 500 });
     }
   };
 }
 
+/**
+ * The address our own reverse proxy saw. It appends that address last; anything
+ * before it was sent by the client and can be forged.
+ */
 export function clientIp(req: Request): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'local';
+  return req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || req.headers.get('x-real-ip') || 'local';
 }

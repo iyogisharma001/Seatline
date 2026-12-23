@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { safeNextPath } from '@/lib/safe-next';
 
 export function AuthForm({ mode, next }: { mode: 'login' | 'register'; next: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  const safeNext = safeNextPath(next);
 
   async function submit(form: FormData) {
     setBusy(true);

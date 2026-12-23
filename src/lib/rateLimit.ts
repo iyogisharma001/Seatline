@@ -28,6 +28,7 @@ function localHit(key: string, windowSeconds: number): number {
   const now = Date.now();
   const entry = local.get(key);
   if (!entry || entry.resetAt <= now) {
+    if (local.size >= 10_000) for (const [k, v] of local) if (v.resetAt <= now) local.delete(k);
     local.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
     return 1;
   }

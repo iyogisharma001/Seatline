@@ -19,11 +19,14 @@ export default async function OrderPage({ params, searchParams }: {
     include: {
       event: { include: { venue: true } },
       tickets: { include: { seat: true }, orderBy: { seat: { label: 'asc' } } },
-      payments: { where: { status: 'SUCCEEDED' }, take: 1 },
+      payments: { where: { status: { in: ['SUCCEEDED', 'REFUNDED'] } }, orderBy: { createdAt: 'desc' } },
     },
   });
   if (!order || order.userId !== user.id) notFound();
   if (order.status === 'PENDING') redirect(`/checkout/${order.id}`);
+
+  const payment = order.payments.find((p) => p.status === 'SUCCEEDED');
+  const refunded = order.payments.some((p) => p.status === 'REFUNDED');
 
   return (
     <div className="mx-auto max-w-3xl pt-10">
@@ -33,13 +36,13 @@ export default async function OrderPage({ params, searchParams }: {
           <h1 className="font-display text-3xl font-extrabold tracking-tight">You’re going to {order.event.title}!</h1>
           <p className="mt-2 text-muted">
             {order.tickets.length} ticket{order.tickets.length > 1 ? 's' : ''} · paid {money(order.totalCents)}
-            {order.payments[0]?.providerRef && <> · ref <code className="text-xs">{order.payments[0].providerRef}</code></>}
+            {payment?.providerRef && <> · ref <code className="text-xs">{payment.providerRef}</code></>}
           </p>
         </div>
       ) : (
         <div className="mb-8">
           <h1 className="font-display text-3xl font-extrabold tracking-tight">Order {order.status.toLowerCase()}</h1>
-          <p className="mt-2 text-muted">Seats {order.seatLabels.join(', ')} were released. Nothing was charged.</p>
+          <p className="mt-2 text-muted">Seats {order.seatLabels.join(', ')} were released. {refunded ? 'Your payment arrived too late and was refunded.' : 'Nothing was charged.'}</p>
           <Link href={`/events/${order.event.slug}`} className="btn-primary mt-4">Back to the event</Link>
         </div>
       )}
