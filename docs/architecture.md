@@ -51,18 +51,19 @@ erDiagram
 | Gateway approves, hold alive | Seats `BOOKED`, tickets issued, order `PAID` |
 | Gateway declines | Payment `FAILED`; the hold stays so the buyer can retry until it expires |
 | Gateway approves after hold expired | Payment `REFUNDED`; order `EXPIRED`; seats released |
-| Second approval for an already-paid order | Payment `REFUNDED` |
+| The same gateway result delivered again | No change; the first result stands |
+| Two attempts to pay one order at once | One charge; the other gets `PAYMENT_IN_PROGRESS` or `ALREADY_PAID` |
 | Same Idempotency-Key sent again | Original payment returned (`Idempotent-Replayed: true`) |
 
 ## Hold protocol
 
 1. Validate the event is on sale and the seat count is within `maxPerOrder`.
-2. Sweep this event's stale holds, and cancel the buyer's own earlier hold for the event.
-3. **Redis (optional):** a Lua script checks every `seat-lock:{event}:{seat}` key, then sets all of them with the order id as owner and a TTL equal to the hold. All keys share a `{event}` hash tag, so the script stays valid on Redis Cluster.
-4. **PostgreSQL:** `SELECT … FOR UPDATE ORDER BY id` on the requested seats, reject anything booked or held, insert the order, then flip the seats to `HELD` with a conditional `updateMany`. Its affected-row count must equal the request size.
-5. If step 4 fails, release only the Redis keys this order owns.
+2. Sweep this event's stale holds.
+3. **Redis (optional):** a Lua script checks every `seat-lock:{event}:{seat}` key, then sets all of them with the order id as owner and a TTL equal to the hold. Locks from the buyer's own earlier hold can be taken over. All keys share a `{event}` hash tag, so the script stays valid on Redis Cluster.
+4. **PostgreSQL:** one transaction does the rest. It locks the buyer's row (one hold per event, even when their requests race), their earlier hold, and then all old and new seats with `SELECT … FOR UPDATE ORDER BY id`. It rejects anything booked or held by someone else, cancels the earlier hold, inserts the order, and flips the seats to `HELD` with a conditional `updateMany` whose row count must equal the request size.
+5. If step 4 fails, the buyer keeps their earlier hold, and only the Redis keys this order owns are released.
 
-Redis cuts contention: in a hot on-sale moment, most losers are rejected by a sub-millisecond script instead of queueing on row locks. PostgreSQL remains the single source of truth, which is why the engine degrades to Postgres-only when Redis is unavailable.
+Redis cuts contention: in a hot on-sale moment, most losers are rejected by one Lua script instead of queueing on row locks. `npm run bench` measures the difference. PostgreSQL remains the single source of truth, which is why the engine degrades to Postgres-only when Redis is unavailable.
 
 ## Scaling notes
 

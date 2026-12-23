@@ -1,88 +1,97 @@
-# Ticket Booking Engine · Stagepass
+# Stagepass: event ticketing without double-booking
 
-A full-stack event ticketing platform built with **Next.js 15, TypeScript, PostgreSQL (Prisma) and Redis**. Buyers pick exact seats on a live seat map. The seats are held while the buyer pays, and checkout issues QR tickets. Organisers get an admin console with sales, live holds, event management and door check-in.
+[![CI](https://github.com/iyogisharma001/ticket-booking-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/iyogisharma001/ticket-booking-engine/actions/workflows/ci.yml)
 
-The interesting part is the booking engine underneath: double-booking is impossible under concurrency, payments are idempotent, and holds expire safely. Integration tests cover each of these guarantees, and a browser test walks the whole journey.
+A full-stack ticketing platform. Buyers pick exact seats on a live map, hold them while they pay, and get QR tickets. Organisers get a sales dashboard, event management and door check-in.
 
-## Features
+**Why it is interesting:** when a popular event goes on sale, hundreds of people click the same seats in the same second. The booking engine makes sure each seat is sold once, each order is charged once and each ticket is admitted once, even when requests race, retry or arrive late.
 
-| For buyers | For organisers |
+![Seat map with two seats selected](docs/images/seat-map.png)
+
+| Tickets | Admin console |
 |---|---|
-| Browse and search upcoming events by category, venue or city | Dashboard: revenue, tickets sold, occupancy, live holds, failed/refunded payments |
-| Live seat map (polls every 4s) with premium and standard tiers | Per-event sales bars (sold / held / free) and check-in progress |
-| Hold up to N seats with a visible countdown (default 8 min) | Create events: the venue's seats are generated with tiered pricing |
-| Checkout with a demo gateway (approve or simulate a decline) | Publish, unpublish or cancel events |
-| QR tickets, ticket wallet and order history | Door check-in by code or USB/Bluetooth scanner, one admit per ticket |
-| Accounts with scrypt-hashed passwords and HttpOnly sessions | Activity feed of holds, payments, refunds and check-ins |
+| ![QR tickets after payment](docs/images/tickets.png) | ![Sales dashboard](docs/images/admin.png) |
+
+**Stack:** Next.js 15, React 19, TypeScript, PostgreSQL 16 with Prisma, Redis 7, Tailwind CSS, Vitest, Playwright, Docker, GitHub Actions.
 
 ## Quick start
 
-Requirements: Node 22+, Docker Desktop.
+You need Docker and Node 22 or newer.
 
 ```bash
 cp .env.example .env
-docker compose up -d postgres redis   # Postgres on :5434, Redis on :6380
+docker compose up -d --wait postgres redis   # PostgreSQL on :5434, Redis on :6380
 npm install
-npx prisma migrate deploy
+npm run db:migrate
 npm run db:seed
-npm run dev                            # http://localhost:3000
+npm run dev                                  # http://localhost:3000
 ```
 
-Demo accounts (seeded):
+Or run everything in Docker: `docker compose --profile app up --build`.
 
-| Role | Email | Password |
+| Demo account | Email | Password |
 |---|---|---|
-| Buyer (has tickets) | `fan@demo.test` | `fan-demo-123` |
+| Buyer with tickets | `fan@demo.test` | `fan-demo-123` |
 | Admin | `admin@demo.test` | `admin-demo-123` |
 
-**Everything in Docker:** `docker compose --profile app up --build` builds the app image, applies migrations, seeds demo data and serves on http://localhost:3000.
+Payments use a simulated gateway, and no money moves. Tick "Simulate a declined card" at checkout to see the retry path.
+
+## What it does
+
+- **Buyers:** search and filter events, a seat map that refreshes every 4 seconds, timed holds (8 minutes by default), checkout with retry after a decline, QR tickets and order history.
+- **Organisers:** revenue and occupancy dashboard, event creation with generated seating and two price tiers, publish or cancel an event, and door check-in by typed code or USB/Bluetooth scanner.
+
+## How the booking engine works
+
+```mermaid
+sequenceDiagram
+  actor B as Buyer
+  participant A as Next.js API
+  participant R as Redis
+  participant P as PostgreSQL
+  participant G as Payment gateway (simulated)
+  B->>A: Hold seats
+  A->>R: Lua script: lock every seat or none
+  R-->>A: Contended? Reject here (409)
+  A->>P: SELECT ... FOR UPDATE, check, mark HELD, create order
+  B->>A: Pay (Idempotency-Key)
+  A->>P: Lock order, record one payment attempt
+  A->>G: Charge
+  A->>P: Lock order, then book seats and issue tickets, or refund
+```
+
+- **PostgreSQL decides.** Seat rows are locked in a fixed order and changed in one transaction, so a buyer gets every seat they asked for or none.
+- **Redis is an optional fast path.** It turns away most losing requests before they queue on a row lock. If Redis is down, booking continues on PostgreSQL alone.
+- **One charge per order.** The order row is locked while a payment attempt is recorded. Repeating an `Idempotency-Key` returns the original payment.
+- **Late or repeated gateway results are safe.** A success that arrives after the hold expired is marked refunded and never booked. A repeated result is applied once.
+- **Holds expire without a scheduler.** Every read and write treats an expired hold as free.
+- **Check-in is a conditional update**, so racing scanners admit a ticket once.
+
+The data model, state machines and scaling notes are in [docs/architecture.md](docs/architecture.md).
+
+## Measured results
+
+`npm run bench` sends 500 simulated buyers at a production build. These are medians of four runs in each mode, with the app, databases and load generator all on one laptop (Ryzen 5 7530U, 16 GB, Windows 11, Docker Desktop).
+
+| 500 concurrent buyers | Redis + PostgreSQL | PostgreSQL only |
+|---|---|---|
+| Same two seats: buyers who got them | 1 | 1 |
+| 200-seat event: seats sold / double-booked | 200 / 0 | 200 / 0 |
+| 200-seat event: median hold request | 1.34 s | 2.25 s |
+
+With the Redis fast path, the median hold request was about 40% faster. Total time to sell out varied too much between runs to claim a difference. Expect other absolute times on other hardware.
 
 ## Tests
 
 ```bash
-npm test          # 33 integration tests against a separate <db>_test database
-npm run build && npm run test:e2e   # Playwright: the full buyer + door-staff journey in Chrome
+npm test                              # 47 tests on a separate <db>_test database
+npm run build && npm run test:e2e     # 3 browser journeys (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
 
-The booking suite runs twice: once with PostgreSQL locking only and once with Redis in front, so both paths are proven. It covers:
+The 19 booking scenarios run twice, with and without Redis. They cover 25 buyers racing for the same seats, overlapping selections, racing and repeated payments, declines, late payments, expired holds and five scanners on one ticket.
 
-- 25 concurrent buyers racing for the same seats: exactly one wins, and no partial holds
-- overlapping seat sets (`[B1,B2]` vs `[B2,B3]`) never half-succeed
-- a repeated `Idempotency-Key` replays the original payment; reusing a key on another order is rejected
-- a decline keeps the hold so the buyer can retry
-- an expired hold can't be charged, and its seats go back on sale
-- a gateway success that arrives after expiry is refunded, never booked
-- five scanners racing on one ticket admit it exactly once
-
-GitHub Actions runs typecheck, lint, the integration tests, the build, the Playwright tests and a Docker image build on every push and PR.
-
-## How the booking engine works
-
-```
- Buyer ── POST /api/orders ──► Redis Lua: lock ALL seat keys or NONE (fast reject, TTL = hold)
-                                   │
-                                   ▼
-                         PostgreSQL transaction (source of truth)
-                         SELECT … FOR UPDATE (stable order) → check → UPDATE … HELD
-                         INSERT Order(PENDING, expiresAt)
-                                   │
- Buyer ── POST /api/orders/:id/pay (Idempotency-Key) ──► Payment(PROCESSING, unique key)
-                                   │                      → gateway.charge()
-                                   ▼
-                         finalizePayment (row-locks the order)
-                         ok + hold alive  → seats BOOKED, tickets issued, order PAID
-                         declined         → payment FAILED, hold kept for retry
-                         ok + hold expired→ payment REFUNDED, seats released
-```
-
-- **Correctness lives in PostgreSQL.** Seat rows are locked `FOR UPDATE` in a stable order, which avoids deadlocks, and updated with a conditional `WHERE status = AVAILABLE OR hold expired`. A single updated-row count proves all seats moved together.
-- **Redis is an optimisation.** One Lua script acquires every seat key or none, so contended requests are rejected without touching a row lock. If Redis is down or unconfigured, the engine runs on PostgreSQL alone (`/api/health` reports which).
-- **Holds expire lazily.** An expired `HELD` seat counts as available everywhere, and the next hold can take it. `expireStaleOrders()` tidies orders and seats whenever an event or the admin dashboard loads, so no cron job is required.
-- **Payments are a small saga.** Each payment row has a unique idempotency key. `finalizePayment` is idempotent and row-locks the order, so a late or duplicate gateway success becomes a refund, never a second booking.
-- **Check-in is race-safe.** `UPDATE … WHERE checkedInAt IS NULL` admits a ticket once, however many scanners fire.
-
-See [docs/architecture.md](docs/architecture.md) for the data model, state machines and scaling notes.
+CI runs all of this on Node 22 and 24, and builds the Docker image, on every pull request and every push to `main`.
 
 ## API
 
@@ -102,31 +111,35 @@ All JSON. Browser sessions use an HttpOnly cookie. Errors are `{ "error": { "cod
 | POST | `/api/admin/check-in` | `{ code, eventId? }` → `OK`, `ALREADY_CHECKED_IN`, `INVALID`, `WRONG_EVENT`, `EVENT_CANCELLED` |
 | GET | `/api/health` | PostgreSQL and Redis status |
 
-Holds, payments, logins and registrations are rate limited (Redis-backed, with an in-process fallback).
+Holds, payments, logins and registrations are rate limited, in Redis when it is configured and per process otherwise.
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_URL` | – | PostgreSQL connection string |
-| `REDIS_URL` | empty | Enables the Redis lock fast path and shared rate limits |
+| `DATABASE_URL` | none | PostgreSQL connection string |
+| `REDIS_URL` | empty | Turns on the Redis fast path and shared rate limits |
 | `HOLD_MINUTES` | `8` | How long seats stay held during checkout |
 | `BOOKING_FEE_CENTS` | `150` | Fee per ticket |
-| `MOCK_PAYMENT_FAILURE_RATE` | `0` | Random decline probability for the demo gateway |
-| `SEED_DEMO_DATA` | – | `true` seeds demo data on container start |
+| `MOCK_PAYMENT_FAILURE_RATE` | `0` | Chance that the demo gateway declines at random |
+| `SEED_DEMO_DATA` | none | `true` seeds demo data when the container starts |
+| `INSECURE_COOKIES` | none | `true` allows session cookies over plain HTTP in production mode |
 
 ## Project layout
 
 ```
-prisma/            schema, migrations, demo seed
-src/lib/           booking engine (booking.ts), locks, payments, auth, catalog, rate limits
+src/lib/           booking engine, seat locks, payments, auth, rate limits
 src/app/api/       REST route handlers
-src/app/           pages: events, seat map, checkout, orders, tickets, admin
+src/app/           pages: events, checkout, orders, tickets, admin
 src/components/    seat picker, checkout panel, tickets, admin widgets
-tests/unit/        Vitest integration tests (real PostgreSQL, optional Redis)
-tests/e2e/         Playwright journey tests
+prisma/            schema, migrations, demo seed
+tests/             unit/ (Vitest, real PostgreSQL) and e2e/ (Playwright)
+scripts/           on-sale benchmark
 ```
 
-## Limits and next steps
+## Limits
 
-The payment gateway is simulated and moves no money. To take real payments, replace `charge()` in `src/lib/payments.ts` with a provider adapter, such as Stripe or Razorpay in test mode, and verify its signed webhooks into `finalizePayment()`. Other production gaps: email verification and password reset, ticket emails/PDFs, camera-based QR scanning, refunds for cancelled events, and push updates (SSE) instead of seat-map polling.
+- The payment gateway and refunds are simulated. A real one needs signed webhooks, reconciliation and a job that sends refunds.
+- Cancelling an event stops sales and check-in, but does not refund buyers.
+- There is no email verification, password reset or ticket email yet.
+- Per-address rate limits rely on a reverse proxy adding the client address. Login is also limited per account, which does not.
