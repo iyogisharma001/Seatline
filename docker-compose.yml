@@ -35,6 +35,8 @@ services:
       MOCK_PAYMENT_FAILURE_RATE: 0
       BOOKING_FEE_CENTS: 150
       SEED_DEMO_DATA: "true"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports: ["3000:3000"]
     depends_on:
       postgres: { condition: service_healthy }

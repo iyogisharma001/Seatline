@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 const EVENT = '/events/midnight-frequencies';
+const { ADMIN_EMAIL = '', ADMIN_PASSWORD = '' } = process.env;
 
 async function register(page: Page, name: string) {
   const email = `${name.toLowerCase()}-${Date.now()}@e2e.test`;
@@ -19,6 +20,7 @@ async function register(page: Page, name: string) {
 }
 
 test('buyer books seats end to end and staff admit the tickets once', async ({ page, browser }) => {
+  expect(ADMIN_EMAIL && ADMIN_PASSWORD, 'set ADMIN_EMAIL and ADMIN_PASSWORD, then seed').toBeTruthy();
   await register(page, 'Riley');
   await expect(page.getByRole('heading', { name: 'Midnight Frequencies' })).toBeVisible();
 
@@ -62,8 +64,8 @@ test('buyer books seats end to end and staff admit the tickets once', async ({ p
   const staff = await browser.newContext();
   const door = await staff.newPage();
   await door.goto('/login?next=/admin/check-in');
-  await door.getByLabel('Email').fill('admin@demo.test');
-  await door.getByLabel('Password').fill('admin-demo-123');
+  await door.getByLabel('Email').fill(ADMIN_EMAIL);
+  await door.getByLabel('Password').fill(ADMIN_PASSWORD);
   await door.getByRole('button', { name: 'Sign in' }).click();
   await door.waitForURL('**/admin/check-in');
   await door.getByLabel('Ticket code').fill(codes[0]);

@@ -54,7 +54,7 @@ export function AuthForm({ mode, next }: { mode: 'login' | 'register'; next: str
       </p>
       {mode === 'login' && (
         <p className="mt-6 rounded-xl border border-line p-3 text-center text-xs text-muted">
-          Demo accounts: <code>fan@demo.test</code> / <code>fan-demo-123</code> · admin <code>admin@demo.test</code> / <code>admin-demo-123</code>
+          Just looking around? Create an account with any made-up email. Payments are simulated and no money moves.
         </p>
       )}
     </div>

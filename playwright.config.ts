@@ -1,4 +1,8 @@
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
+
+// The admin login used by the tests comes from .env, as it does for the seed.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 

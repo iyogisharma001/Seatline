@@ -19,7 +19,7 @@ A full-stack ticketing platform. Buyers pick exact seats on a live map, hold the
 You need Docker and Node 22 or newer.
 
 ```bash
-cp .env.example .env
+cp .env.example .env                         # then set ADMIN_EMAIL and ADMIN_PASSWORD in it
 docker compose up -d --wait postgres redis   # PostgreSQL on :5434, Redis on :6380
 npm install
 npm run db:migrate
@@ -29,10 +29,7 @@ npm run dev                                  # http://localhost:3000
 
 Or run everything in Docker: `docker compose --profile app up --build`.
 
-| Demo account | Email | Password |
-|---|---|---|
-| Buyer with tickets | `fan@demo.test` | `fan-demo-123` |
-| Admin | `admin@demo.test` | `admin-demo-123` |
+The local seed adds a demo buyer with tickets: `fan@demo.test` / `fan-demo-123`. The admin login is whatever you put in `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12 characters or more); there is no default. To change it, edit the values and run `npm run db:seed` again.
 
 Payments use a simulated gateway, and no money moves. Tick "Simulate a declined card" at checkout to see the retry path.
 
@@ -84,7 +81,7 @@ With the Redis fast path, the median hold request was about 40% faster. Total ti
 ## Tests
 
 ```bash
-npm test                              # 47 tests on a separate <db>_test database
+npm test                              # 50 tests on a separate <db>_test database
 npm run build && npm run test:e2e     # 3 browser journeys (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
@@ -118,12 +115,20 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 | Variable | Default | Meaning |
 |---|---|---|
 | `DATABASE_URL` | none | PostgreSQL connection string |
+| `DATABASE_URL_UNPOOLED` | `DATABASE_URL` | Direct connection used for migrations by the Vercel build |
 | `REDIS_URL` | empty | Turns on the Redis fast path and shared rate limits |
 | `HOLD_MINUTES` | `8` | How long seats stay held during checkout |
 | `BOOKING_FEE_CENTS` | `150` | Fee per ticket |
 | `MOCK_PAYMENT_FAILURE_RATE` | `0` | Chance that the demo gateway declines at random |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | empty | Admin login, applied each time the seed runs. Without them there is no admin |
 | `SEED_DEMO_DATA` | none | `true` seeds demo data when the container starts |
 | `INSECURE_COOKIES` | none | `true` allows session cookies over plain HTTP in production mode |
+
+## Deploying to Vercel
+
+`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, seeds one demo event, updates the admin login, then builds. Preview deploys only build, so a branch can never migrate the live database.
+
+Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the **Production** environment only. There is no background worker to host, because expired holds are released when an event is viewed or a seat is held.
 
 ## Project layout
 
@@ -134,7 +139,7 @@ src/app/           pages: events, checkout, orders, tickets, admin
 src/components/    seat picker, checkout panel, tickets, admin widgets
 prisma/            schema, migrations, demo seed
 tests/             unit/ (Vitest, real PostgreSQL) and e2e/ (Playwright)
-scripts/           on-sale benchmark
+scripts/           Vercel build, on-sale benchmark
 ```
 
 ## Limits
