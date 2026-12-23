@@ -115,6 +115,7 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 | Variable | Default | Meaning |
 |---|---|---|
 | `DATABASE_URL` | none | PostgreSQL connection string |
+| `DATABASE_URL_UNPOOLED` | `DATABASE_URL` | Direct connection used for migrations by the Vercel build |
 | `REDIS_URL` | empty | Turns on the Redis fast path and shared rate limits |
 | `HOLD_MINUTES` | `8` | How long seats stay held during checkout |
 | `BOOKING_FEE_CENTS` | `150` | Fee per ticket |
@@ -122,6 +123,12 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | empty | Admin login, applied each time the seed runs. Without them there is no admin |
 | `SEED_DEMO_DATA` | none | `true` seeds demo data when the container starts |
 | `INSECURE_COOKIES` | none | `true` allows session cookies over plain HTTP in production mode |
+
+## Deploying to Vercel
+
+`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, seeds one demo event, updates the admin login, then builds. Preview deploys only build, so a branch can never migrate the live database.
+
+Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the **Production** environment only. There is no background worker to host, because expired holds are released when an event is viewed or a seat is held.
 
 ## Project layout
 
@@ -132,7 +139,7 @@ src/app/           pages: events, checkout, orders, tickets, admin
 src/components/    seat picker, checkout panel, tickets, admin widgets
 prisma/            schema, migrations, demo seed
 tests/             unit/ (Vitest, real PostgreSQL) and e2e/ (Playwright)
-scripts/           on-sale benchmark
+scripts/           Vercel build, on-sale benchmark
 ```
 
 ## Limits
