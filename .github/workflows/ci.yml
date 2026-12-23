@@ -42,6 +42,9 @@ jobs:
       REDIS_URL: redis://localhost:6379
       MOCK_PAYMENT_FAILURE_RATE: '0'
       INSECURE_COOKIES: 'true'
+      # Throwaway login for this run's own database
+      ADMIN_EMAIL: admin@ci.test
+      ADMIN_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

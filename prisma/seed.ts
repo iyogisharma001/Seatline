@@ -1,11 +1,12 @@
 /**
- * Demo data: an admin, a buyer, three venues and six upcoming events with some
- * seats already sold. Safe to run repeatedly; it skips if events already exist.
+ * Demo data: a buyer, three venues and six upcoming events with some seats
+ * already sold. Safe to run repeatedly; it skips if events already exist.
  *
- *   admin@demo.test / admin-demo-123   (admin console + door check-in)
- *   fan@demo.test   / fan-demo-123     (buyer with existing tickets)
+ * The admin login comes from ADMIN_EMAIL and ADMIN_PASSWORD and is updated on
+ * every run. Without them no admin is created.
  */
 import { PrismaClient, type Category } from '@prisma/client';
+import { syncAdminAccount } from '../src/lib/admin-account';
 import { hashPassword } from '../src/lib/auth-hash';
 import { buildSeats, slugify } from '../src/lib/seating';
 import { ticketCode } from '../src/lib/ticket-code';
@@ -20,16 +21,14 @@ const at = (daysAhead: number, hour: number) => {
 };
 
 async function main() {
+  const admin = await syncAdminAccount(prisma, process.env);
+  console.log(admin ? 'Admin account is up to date.' : 'No admin account: set ADMIN_EMAIL and ADMIN_PASSWORD to create one.');
+
   if ((await prisma.event.count()) > 0) {
     console.log('Seed skipped: events already exist.');
     return;
   }
 
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@demo.test' },
-    update: {},
-    create: { email: 'admin@demo.test', name: 'Avery Admin', role: 'ADMIN', passwordHash: await hashPassword('admin-demo-123') },
-  });
   const fan = await prisma.user.upsert({
     where: { email: 'fan@demo.test' },
     update: {},
@@ -122,9 +121,9 @@ async function main() {
         data: group.map((s) => ({ code: ticketCode(), orderId: order.id, eventId: event.id, seatId: s.id, userId: buyer.id })),
       });
     }
-    await prisma.activity.create({ data: { type: 'event.created', message: `Created "${event.title}"`, eventId: event.id, userId: admin.id } });
+    await prisma.activity.create({ data: { type: 'event.created', message: `Created "${event.title}"`, eventId: event.id, userId: admin?.id } });
   }
-  console.log(`Seeded ${events.length} events. Admin: admin@demo.test / admin-demo-123 · Buyer: fan@demo.test / fan-demo-123`);
+  console.log(`Seeded ${events.length} events. Demo buyer: fan@demo.test / fan-demo-123`);
 }
 
 /** Deterministic 0..1 value so reseeding produces the same seat pattern. */
