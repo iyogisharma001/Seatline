@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { Inter, Bricolage_Grotesque } from 'next/font/google';
+import localFont from 'next/font/local';
 import { Header } from '@/components/Header';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
-const display = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-display', weight: ['600', '700', '800'] });
+// Bundled rather than fetched from Google Fonts, so builds work offline and cannot fail on a font download.
+const inter = localFont({ src: './fonts/inter.woff2', weight: '100 900', variable: '--font-inter' });
+const display = localFont({ src: './fonts/bricolage-grotesque.woff2', weight: '200 800', variable: '--font-display' });
 
 export const metadata: Metadata = {
   title: { default: 'Seatline · Live event tickets', template: '%s · Seatline' },
