@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react';
 import { dateParts, leadInk } from '@/lib/format';
 
-/** Sizes a title so its longest word always fits its column. A wide capital is about 0.94em. */
+/** Sizes a title so its longest word always fits its column. A wide capital is up to 1.06em. */
 function fitTitle(title: string): CSSProperties {
-  const longest = Math.max(4, ...title.split(/\s+/).map((word) => word.length));
-  return { fontSize: `min(var(--title-max), calc(100cqw / ${(longest * 0.94).toFixed(2)}))` };
+  const longest = Math.max(4, ...title.split(/[\s-]+/).map((word) => word.length));
+  return { fontSize: `min(var(--title-max), calc(100cqw / ${(longest * 1.06).toFixed(2)}))` };
 }
 
 /** The event as a two-ink gig poster, across the full width of its page. */
@@ -19,10 +19,10 @@ export function Poster({ hue, startsAt, title, subtitle }: { hue: number; starts
           <h1 className="display text-balance wrap-break-word [--title-max:3rem] md:[--title-max:5rem]" style={fitTitle(title)}>{title}</h1>
         </div>
       </div>
-      <div className="flex items-baseline justify-between gap-4 px-4 pt-6 pb-4 md:flex-col md:items-start md:py-6 md:pr-6 md:pl-14">
+      <div className="flex items-baseline justify-between gap-4 px-4 pt-6 pb-4 md:flex-col md:items-start md:py-6 md:pr-2 md:pl-8 lg:pr-6 lg:pl-14">
         <p className="display text-xl md:hidden">{weekdayShort} {day} {monthShort}</p>
-        <p className="display text-6xl max-md:hidden">{day}<span className="mt-1 block text-xl">{month}</span></p>
-        <p className="display text-xl md:text-2xl"><span className="block font-sans text-lg font-semibold tracking-normal normal-case [font-stretch:100%] max-md:hidden">{weekday}</span>{time}</p>
+        <p className="display text-6xl max-md:hidden">{day}<span className="mt-1 block text-base lg:text-xl">{month}</span></p>
+        <p className="display text-xl md:text-lg lg:text-2xl"><span className="block font-sans text-lg font-semibold tracking-normal normal-case [font-stretch:100%] max-md:hidden">{weekday}</span>{time}</p>
       </div>
     </div>
   );

@@ -111,10 +111,10 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
   }
 
   return (
-    <div className="grid gap-x-12 lg:grid-cols-[minmax(0,1fr)_21.5rem]">
+    <div className="grid gap-x-12 xl:grid-cols-[minmax(0,1fr)_21.5rem]">
       <section className="border-t-4 border-ink pt-4 md:pt-6" aria-labelledby="pick-seats">
         <h2 id="pick-seats" className="display mb-3 text-xl md:mb-5 md:text-2xl">Pick your seats</h2>
-        <div className="mx-auto w-full lg:mx-0" style={{ maxWidth: `${perRow * 2.625 + 5}rem` }}>
+        <div className="mx-auto w-full xl:mx-0" style={{ maxWidth: `${perRow * 2.625 + 5}rem` }}>
           {blocks.length > 1 && (
             <div className="mb-3 grid auto-cols-fr grid-flow-col inset-ring-2 inset-ring-ink sm:hidden" role="group" aria-label="Part of the hall to show">
               {blocks.map((b, i) => (
@@ -157,7 +157,8 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
                             : held ? 'seat-held' : 'seat-sold text-transparent',
                       ].join(' ')}
                     >
-                      {s.number}
+                      {/* A plain patch keeps the number readable over the hatching. */}
+                      {held ? <span className="bg-canvas px-0.5 leading-tight">{s.number}</span> : s.number}
                     </button>
                   );
                 })}
@@ -165,7 +166,7 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
               </div>
             ))}
           </div>
-          <ul className="mt-4 mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm sm:mx-7 lg:mb-0" aria-label="Key">
+          <ul className="mt-4 mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm sm:mx-7 xl:mb-0" aria-label="Key">
             {prices.map(([tier, cents]) => (
               <Key key={tier} swatch={tier === 'PREMIUM' ? 'bg-accent-2' : 'bg-accent'}>{tier === 'PREMIUM' ? 'Premium' : 'Standard'} {money(Number(cents))}</Key>
             ))}
@@ -177,12 +178,12 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
       </section>
 
       {/* On phones and tablets this stays at the bottom of the screen, next to the map. */}
-      <aside aria-labelledby="your-seats" className="card sticky bottom-0 z-20 -mx-4 h-fit px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-mx-12 md:px-12 lg:top-22 lg:bottom-auto lg:mx-0 lg:p-6">
-        <h2 id="your-seats" className="display text-2xl max-lg:sr-only">Your seats</h2>
-        {notice && <p role="status" className="notice-bad mb-3 text-sm lg:mt-4">{notice}</p>}
-        {error && <p role="alert" className="notice-bad mb-3 text-sm lg:mt-4">{error}</p>}
+      <aside aria-labelledby="your-seats" className="card sticky bottom-0 z-20 -mx-4 h-fit px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-mx-12 md:px-12 xl:top-22 xl:bottom-auto xl:mx-0 xl:p-6">
+        <h2 id="your-seats" className="display text-2xl max-xl:sr-only">Your seats</h2>
+        {notice && <p role="status" className="notice-bad mb-3 text-sm xl:mt-4">{notice}</p>}
+        {error && <p role="alert" className="notice-bad mb-3 text-sm xl:mt-4">{error}</p>}
         {chosen.length > 0 && (
-          <ul className="mt-3 max-lg:hidden">
+          <ul className="mt-3 max-xl:hidden">
             {chosen.map((s) => (
               <li key={s.id} className="flex items-baseline justify-between gap-3 border-b border-line py-2.5">
                 <span><span className="display mr-1.5 text-2xl">{s.label}</span>{s.tier === 'PREMIUM' ? 'Premium' : 'Standard'}</span>
@@ -194,21 +195,21 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
             </li>
           </ul>
         )}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 lg:mt-3 lg:grid-cols-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 xl:mt-3 xl:grid-cols-1">
           {chosen.length === 0 ? (
-            <p className="text-sm lg:text-base">Tap seats on the map. Up to {maxPerOrder} per order.</p>
+            <p className="text-sm xl:text-base">Tap seats on the map. Up to {maxPerOrder} per order.</p>
           ) : (
-            <div className="lg:flex lg:items-baseline lg:justify-between">
-              <span className="font-semibold max-lg:hidden">Total</span>
-              <span className="display text-xl tabular-nums lg:text-2xl" data-testid="total">{money(subtotal + fees)}</span>
-              <p className="truncate text-sm lg:hidden">{chosen.map((s) => s.label).join(', ')}, fees included</p>
+            <div className="xl:flex xl:items-baseline xl:justify-between">
+              <span className="font-semibold max-xl:hidden">Total</span>
+              <span className="display text-xl tabular-nums xl:text-2xl" data-testid="total">{money(subtotal + fees)}</span>
+              <p className="truncate text-sm xl:hidden">{chosen.map((s) => s.label).join(', ')}, fees included</p>
             </div>
           )}
           <button type="button" className="btn-primary text-lg" disabled={!chosen.length || busy || !onSale} onClick={hold}>
             {busy ? 'Holding seats…' : !onSale ? 'Not on sale' : chosen.length ? `Hold ${chosen.length} seat${chosen.length > 1 ? 's' : ''}` : 'Select seats'}
           </button>
         </div>
-        <p className="mt-3 text-sm text-muted max-lg:hidden">
+        <p className="mt-3 text-sm text-muted max-xl:hidden">
           Seats are reserved for you for {holdMinutes} minutes while you pay.
         </p>
       </aside>
