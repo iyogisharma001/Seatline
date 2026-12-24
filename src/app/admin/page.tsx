@@ -24,7 +24,7 @@ export default async function AdminPage() {
 
       <section className="card overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
-          <thead className="border-b border-line text-left text-xs tracking-wider text-muted uppercase">
+          <thead className="border-b border-line text-left font-label text-sm text-muted">
             <tr>
               <th className="p-4 font-medium">Event</th>
               <th className="p-4 font-medium">Sales</th>
@@ -39,13 +39,13 @@ export default async function AdminPage() {
               return (
                 <tr key={e.id}>
                   <td className="p-4">
-                    <Link href={`/events/${e.slug}`} className="font-medium hover:text-accent">{e.title}</Link>
+                    <Link href={`/events/${e.slug}`} className="font-semibold link">{e.title}</Link>
                     <div className="text-xs text-muted">{eventDate(e.startsAt)} · {e.venue.name}</div>
                   </td>
                   <td className="w-64 p-4">
-                    <div className="flex h-2 overflow-hidden rounded-full bg-white/5" aria-label={`${e.booked} sold, ${e.held} held of ${e.total}`}>
+                    <div className="flex h-2 overflow-hidden bg-canvas inset-ring inset-ring-ink" aria-label={`${e.booked} sold, ${e.held} held of ${e.total}`}>
                       <div className="bg-accent" style={{ width: `${pct(e.booked)}%` }} />
-                      <div className="bg-accent/35" style={{ width: `${pct(e.held)}%` }} />
+                      <div className="bg-accent-2" style={{ width: `${pct(e.held)}%` }} />
                     </div>
                     <div className="mt-1.5 text-xs text-muted">{e.booked} sold · {e.held} held · {e.available} free</div>
                   </td>
@@ -60,12 +60,12 @@ export default async function AdminPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 font-display text-lg font-bold">Recent activity</h2>
+        <h2 className="mb-3 display text-base">Recent activity</h2>
         <ul className="card divide-y divide-line text-sm">
           {activity.length === 0 && <li className="p-4 text-muted">Nothing yet.</li>}
           {activity.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-4 px-4 py-3">
-              <span><code className="mr-3 rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-accent">{a.type}</code>{a.message}</span>
+              <span><code className="mr-3 bg-canvas px-1.5 py-0.5 text-xs">{a.type}</code>{a.message}</span>
               <span className="shrink-0 text-xs text-muted">{timeAgo(a.createdAt)}</span>
             </li>
           ))}
@@ -78,8 +78,8 @@ export default async function AdminPage() {
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="card p-5">
-      <div className="text-xs tracking-wider text-muted uppercase">{label}</div>
-      <div className="mt-2 font-display text-3xl font-bold tabular-nums">{value}</div>
+      <div className="font-label text-sm text-muted">{label}</div>
+      <div className="mt-2 display text-2xl tabular-nums">{value}</div>
       <div className="mt-1 text-xs text-muted">{hint}</div>
     </div>
   );

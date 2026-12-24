@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Poster } from './Poster';
+import { PosterCard } from './Poster';
 import { categoryLabel, eventDate, money } from '@/lib/format';
 
 type Props = {
@@ -13,7 +13,7 @@ export function EventCard(e: Props) {
   const scarcity = e.available === 0 ? 'Sold out' : share < 0.25 ? `Only ${e.available} left` : `${e.available} seats left`;
   return (
     <Link href={`/events/${e.slug}`} className="group card overflow-hidden transition hover:-translate-y-0.5 hover:border-white/20">
-      <Poster hue={e.hue} category={e.category} startsAt={e.startsAt} title={e.title} />
+      <PosterCard hue={e.hue} startsAt={e.startsAt} title={e.title} />
       <div className="space-y-3 p-5">
         <div className="flex items-center justify-between text-xs">
           <span className="font-medium tracking-wider text-accent uppercase">{categoryLabel[e.category]}</span>

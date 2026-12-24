@@ -4,26 +4,24 @@ import { LogoutButton } from './LogoutButton';
 
 export async function Header() {
   const user = await getCurrentUser();
+  const admin = user?.role === 'ADMIN';
+  const item = 'py-2.5 whitespace-nowrap hover:underline';
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-        <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold tracking-tight">
-          <span aria-hidden className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-sm text-black">S</span>
-          Seatline
-        </Link>
-        <nav className="flex items-center gap-1 text-sm">
-          <Link href="/" className="rounded-full px-3 py-1.5 text-zinc-300 hover:bg-white/5">Events</Link>
-          {user && <Link href="/tickets" className="rounded-full px-3 py-1.5 text-zinc-300 hover:bg-white/5">My tickets</Link>}
-          {user?.role === 'ADMIN' && (
-            <Link href="/admin" className="rounded-full px-3 py-1.5 text-accent hover:bg-accent/10">Admin</Link>
-          )}
+    <header className="on-ink sticky top-0 z-30 bg-ink text-canvas">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 md:h-16 md:px-12">
+        <Link href="/" className="display py-2.5 text-[0.9375rem] sm:text-xl">Seatline</Link>
+        <nav aria-label="Main" className="flex items-center gap-3.5 text-[0.9375rem] sm:gap-7">
+          {/* On a phone an admin has four links, so Events gives way: the logo goes to the same page. */}
+          <Link href="/" className={`${item} ${admin ? 'max-sm:hidden' : ''}`}>Events</Link>
+          {user && <Link href="/tickets" className={item}><span className="max-sm:hidden">My tickets</span><span className="sm:hidden">Tickets</span></Link>}
+          {admin && <Link href="/admin" className={item}>Admin</Link>}
           {user ? (
-            <div className="ml-2 flex items-center gap-2 border-l border-line pl-3">
-              <span className="hidden text-muted sm:inline">{user.name}</span>
+            <>
+              <span className="max-w-40 truncate text-line max-md:hidden">{user.name}</span>
               <LogoutButton />
-            </div>
+            </>
           ) : (
-            <Link href="/login" className="btn-primary ml-2 !py-1.5">Sign in</Link>
+            <Link href="/login" className="btn-primary min-h-10 px-4">Sign in</Link>
           )}
         </nav>
       </div>

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { leadInk } from '@/lib/format';
 
 const CATEGORIES = [
   ['CONCERT', 'Concert'], ['COMEDY', 'Comedy'], ['THEATRE', 'Theatre'], ['SPORTS', 'Sports'], ['CONFERENCE', 'Conference'],
@@ -62,10 +63,10 @@ export function NewEventForm({ venues }: { venues: { id: string; label: string; 
         <label className="label" htmlFor="hue">Poster colour</label>
         <div className="flex items-center gap-4">
           <input id="hue" type="range" min={0} max={359} value={hue} onChange={(e) => setHue(Number(e.target.value))} className="flex-1 accent-[var(--color-accent)]" />
-          <span className="h-9 w-16 rounded-lg" style={{ background: `linear-gradient(135deg, hsl(${hue} 85% 60%), hsl(${(hue + 50) % 360} 90% 50%))` }} />
+          <span className="bill grid h-10 w-24 grid-cols-[2fr_1fr]" data-lead={leadInk(hue)} aria-hidden><i /><i /></span>
         </div>
       </div>
-      {error && <p role="alert" className="rounded-lg bg-bad/10 p-3 text-sm text-bad">{error}</p>}
+      {error && <p role="alert" className="notice-bad text-sm">{error}</p>}
       <button className="btn-primary w-full" disabled={busy}>{busy ? 'Creating…' : 'Create event and generate seats'}</button>
     </form>
   );

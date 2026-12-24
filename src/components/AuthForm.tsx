@@ -31,7 +31,7 @@ export function AuthForm({ mode, next }: { mode: 'login' | 'register'; next: str
 
   return (
     <div className="mx-auto max-w-sm pt-16">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+      <h1 className="display text-2xl">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
       <p className="mt-2 text-sm text-muted">
         {mode === 'login' ? 'Sign in to hold seats and see your tickets.' : 'It takes ten seconds. Then pick your seats.'}
       </p>
@@ -45,15 +45,15 @@ export function AuthForm({ mode, next }: { mode: 'login' | 'register'; next: str
           <input id="password" name="password" type="password" required minLength={mode === 'register' ? 8 : 1} className="input"
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         </div>
-        {error && <p role="alert" className="rounded-lg bg-bad/10 p-3 text-sm text-bad">{error}</p>}
+        {error && <p role="alert" className="notice-bad text-sm">{error}</p>}
         <button className="btn-primary w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
       </form>
       <p className="mt-5 text-center text-sm text-muted">
         {mode === 'login' ? 'New here?' : 'Already have an account?'}{' '}
-        <Link href={withNext(`/${other}`)} className="text-accent hover:underline">{mode === 'login' ? 'Create an account' : 'Sign in'}</Link>
+        <Link href={withNext(`/${other}`)} className="link text-ink">{mode === 'login' ? 'Create an account' : 'Sign in'}</Link>
       </p>
       {mode === 'login' && (
-        <p className="mt-6 rounded-xl border border-line p-3 text-center text-xs text-muted">
+        <p className="mt-6 border-t border-line pt-4 text-center text-sm text-muted">
           Just looking around? Create an account with any made-up email. Payments are simulated and no money moves.
         </p>
       )}

@@ -14,7 +14,7 @@ export default async function CheckInPage() {
   });
   return (
     <div className="mx-auto max-w-xl">
-      <h2 className="font-display text-xl font-bold">Door check-in</h2>
+      <h2 className="display text-lg">Door check-in</h2>
       <p className="mt-1 mb-6 text-sm text-muted">
         Type the code printed under the QR, or use a USB/Bluetooth barcode scanner. Scanners type the code and press Enter. Each ticket is admitted once.
       </p>

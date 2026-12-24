@@ -9,7 +9,7 @@ export default async function NewEventPage() {
   const venues = await prisma.venue.findMany({ orderBy: { name: 'asc' } });
   return (
     <div className="mx-auto max-w-2xl">
-      <h2 className="mb-6 font-display text-xl font-bold">Create an event</h2>
+      <h2 className="mb-6 display text-lg">Create an event</h2>
       <NewEventForm venues={venues.map((v) => ({ id: v.id, label: `${v.name}, ${v.city} (${v.rows * v.seatsPerRow} seats)`, rows: v.rows }))} />
     </div>
   );
