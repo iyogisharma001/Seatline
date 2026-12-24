@@ -1,8 +1,10 @@
 # Seatline: event ticketing without double-booking
 
-[![CI](https://github.com/iyogisharma001/ticket-booking-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/iyogisharma001/ticket-booking-engine/actions/workflows/ci.yml)
+[![CI](https://github.com/iyogisharma001/Seatline/actions/workflows/ci.yml/badge.svg)](https://github.com/iyogisharma001/Seatline/actions/workflows/ci.yml)
 
 A full-stack ticketing platform. Buyers pick exact seats on a live map, hold them while they pay, and get QR tickets. Organisers get a sales dashboard, event management and door check-in.
+
+**Live demo:** [seatline-flame.vercel.app](https://seatline-flame.vercel.app)
 
 **Why it is interesting:** when a popular event goes on sale, hundreds of people click the same seats in the same second. The booking engine makes sure each seat is sold once, each order is charged once and each ticket is admitted once, even when requests race, retry or arrive late.
 
@@ -13,6 +15,17 @@ A full-stack ticketing platform. Buyers pick exact seats on a live map, hold the
 | ![QR tickets after payment](docs/images/tickets.png) | ![Sales dashboard](docs/images/admin.png) |
 
 **Stack:** Next.js 15, React 19, TypeScript, PostgreSQL 16 with Prisma, Redis 7, Tailwind CSS, Vitest, Playwright, Docker, GitHub Actions.
+
+## Demo
+
+Try it at [seatline-flame.vercel.app](https://seatline-flame.vercel.app):
+
+1. Open **Midnight Frequencies** and pick your seats.
+2. Create an account with any made-up email, then hold the seats.
+3. Pay with the simulated gateway. It asks for no card details, and no money moves.
+4. Open **My tickets** to see your QR ticket.
+
+The first page can take a few seconds to load if nobody has visited for a while.
 
 ## Quick start
 
