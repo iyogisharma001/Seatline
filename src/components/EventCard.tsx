@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { Poster } from './Poster';
-import { categoryLabel, eventDate, money } from '@/lib/format';
+import { PosterCard } from './Poster';
+import { categoryLabel, dateParts, money } from '@/lib/format';
 
 type Props = {
   slug: string; title: string; subtitle: string; category: string; startsAt: Date; hue: number;
@@ -12,26 +12,19 @@ export function EventCard(e: Props) {
   const share = e.total ? e.available / e.total : 0;
   const scarcity = e.available === 0 ? 'Sold out' : share < 0.25 ? `Only ${e.available} left` : `${e.available} seats left`;
   return (
-    <Link href={`/events/${e.slug}`} className="group card overflow-hidden transition hover:-translate-y-0.5 hover:border-white/20">
-      <Poster hue={e.hue} category={e.category} startsAt={e.startsAt} title={e.title} />
-      <div className="space-y-3 p-5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-medium tracking-wider text-accent uppercase">{categoryLabel[e.category]}</span>
-          <span className={share < 0.25 ? 'text-bad' : 'text-muted'}>{scarcity}</span>
-        </div>
+    <Link href={`/events/${e.slug}`} className="group flex flex-col bg-surface outline-offset-0 outline-ink hover:outline-3">
+      <PosterCard hue={e.hue} startsAt={e.startsAt} title={e.title} />
+      <div className="flex flex-1 flex-col justify-between gap-4 p-4">
         <div>
-          <h3 className="font-display text-xl font-bold tracking-tight group-hover:text-accent">{e.title}</h3>
-          <p className="mt-0.5 line-clamp-1 text-sm text-muted">{e.subtitle}</p>
+          <p className="font-semibold group-hover:underline">{e.subtitle}</p>
+          <p className="mt-1 text-sm text-muted">{categoryLabel[e.category]} at {e.venue.name}, {e.venue.city}</p>
         </div>
-        <div className="flex items-end justify-between border-t border-line pt-3 text-sm">
-          <div className="text-zinc-300">
-            <div>{eventDate(e.startsAt)}</div>
-            <div className="text-muted">{e.venue.name}, {e.venue.city}</div>
+        <div className="flex items-end justify-between gap-3 border-t border-line pt-3">
+          <div>
+            <p>{dateParts(e.startsAt).time}</p>
+            <p className={`text-sm ${share < 0.25 ? 'bg-accent-2 px-1.5 font-semibold' : 'text-muted'}`}>{scarcity}</p>
           </div>
-          <div className="text-right">
-            <div className="text-[11px] text-muted">from</div>
-            <div className="font-semibold">{money(Math.min(e.standardPriceCents, e.premiumPriceCents))}</div>
-          </div>
+          <p className="text-right"><span className="text-sm text-muted">from </span><span className="display text-xl tabular-nums">{money(Math.min(e.standardPriceCents, e.premiumPriceCents))}</span></p>
         </div>
       </div>
     </Link>

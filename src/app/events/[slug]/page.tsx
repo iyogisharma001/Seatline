@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { expireStaleOrders, getSeatMap } from '@/lib/booking';
 import { config } from '@/lib/config';
-import { categoryLabel, eventDate, money } from '@/lib/format';
+import { categoryLabel, money } from '@/lib/format';
 import { Poster } from '@/components/Poster';
 import { SeatPicker } from '@/components/SeatPicker';
 
@@ -33,29 +33,32 @@ export default async function EventPage({ params }: Params) {
   const onSale = event.status === 'ON_SALE' && event.startsAt > new Date();
 
   return (
-    <div className="pt-8">
-      <Poster hue={event.hue} category={event.category} startsAt={event.startsAt} title={event.title} size="banner" />
+    <div className="flex flex-col">
+      <Poster hue={event.hue} startsAt={event.startsAt} title={event.title} subtitle={event.subtitle} />
 
-      <div className="my-8 grid gap-8 md:grid-cols-[1fr_auto]">
-        <div>
-          <p className="text-sm font-medium tracking-wider text-accent uppercase">{categoryLabel[event.category]}</p>
-          <p className="mt-1 text-xl text-zinc-200">{event.subtitle}</p>
-          <p className="mt-4 max-w-2xl leading-relaxed text-muted">{event.description}</p>
+      {/* On a phone the seat map comes before the description; the venue stays on top. */}
+      <dl className="contents md:my-5 md:grid md:grid-cols-[1.6fr_1fr_1fr] md:gap-12">
+        <div className="max-md:order-last max-md:mt-8">
+          <dt className="text-sm text-muted">{categoryLabel[event.category]}</dt>
+          <dd className="max-w-prose">{event.description}</dd>
         </div>
-        <dl className="card grid h-fit grid-cols-2 gap-x-8 gap-y-3 p-5 text-sm md:grid-cols-1">
-          <div><dt className="text-muted">When</dt><dd className="font-medium">{eventDate(event.startsAt)}</dd></div>
-          <div><dt className="text-muted">Where</dt><dd className="font-medium">{event.venue.name}</dd><dd className="text-muted">{event.venue.address}, {event.venue.city}</dd></div>
-          <div><dt className="text-muted">Prices</dt><dd className="font-medium">{money(event.standardPriceCents)} – {money(event.premiumPriceCents)}</dd></div>
-        </dl>
-      </div>
+        <div className="max-md:py-4">
+          <dt className="text-sm text-muted">Where</dt>
+          <dd><strong className="font-semibold">{event.venue.name}</strong><span className="text-muted max-md:before:content-[',_'] md:block">{event.venue.address}, {event.venue.city}</span></dd>
+        </div>
+        <div className="max-md:order-last max-md:mt-5">
+          <dt className="text-sm text-muted">Prices</dt>
+          <dd><strong className="font-semibold tabular-nums">{money(event.standardPriceCents)} to {money(event.premiumPriceCents)}</strong><span className="block text-muted">plus {money(config.bookingFeeCents)} booking fee a seat</span></dd>
+        </div>
+      </dl>
 
       {event.status === 'CANCELLED' && (
-        <p className="mb-6 rounded-xl border border-bad/30 bg-bad/10 p-4 text-bad">This event has been cancelled.</p>
+        <p className="notice-bad mb-6 font-semibold">This event has been cancelled.</p>
       )}
       {pending && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 p-4 text-sm">
+        <div className="notice-ok mb-6 flex flex-wrap items-center justify-between gap-3">
           <span>You’re holding <strong>{pending.seatLabels.join(', ')}</strong>. Finish checkout before the hold runs out.</span>
-          <Link href={`/checkout/${pending.id}`} className="btn-primary !py-1.5">Continue checkout</Link>
+          <Link href={`/checkout/${pending.id}`} className="btn bg-ink text-canvas hover:bg-canvas hover:text-ink">Continue checkout</Link>
         </div>
       )}
 

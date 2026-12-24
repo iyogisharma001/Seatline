@@ -1,36 +1,73 @@
+/* Hallmark · theme: Overprint (newsprint) · a two-ink gig poster; the order and the ticket are its stub.
+   Two inks only: teal means available or go, orange means premium or warning. Both are fills under ink type, never type. */
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --color-canvas: #09090d;
-  --color-surface: #12121a;
-  --color-raised: #1a1a24;
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-muted: #9b9bab;
-  --color-accent: #f5b544;
-  --color-ok: #4ade80;
-  --color-bad: #f87171;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-anybody), var(--font-archivo), ui-sans-serif, sans-serif;
+  --font-label: var(--font-archivo-narrow), var(--font-archivo), ui-sans-serif, sans-serif;
+  --color-canvas: oklch(91.5% 0.014 92);
+  --color-surface: oklch(87.5% 0.018 90);
+  --color-raised: oklch(83% 0.021 88);
+  --color-line: oklch(78% 0.02 85);
+  --color-ink: oklch(17% 0.008 60);
+  --color-muted: oklch(42% 0.012 70);
+  --color-accent: oklch(65% 0.12 212);
+  --color-accent-2: oklch(71% 0.19 50);
+  --color-focus: oklch(44% 0.1 220);
 }
 
-html { color-scheme: dark; }
-body { background: var(--color-canvas); color: #ededf2; }
-::selection { background: var(--color-accent); color: #111; }
+html { color-scheme: light; overflow-x: clip; }
+body { caret-color: var(--color-focus); background: var(--color-canvas); color: var(--color-ink); overflow-x: clip; }
+::selection { background: color-mix(in oklab, var(--color-accent-2) 40%, transparent); }
+:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.on-ink :focus-visible { outline-color: var(--color-canvas); }
 
-@utility card { @apply rounded-2xl border border-line bg-surface; }
+/* Wide, heavy capitals: headings, prices and dates. */
+@utility display { @apply font-display leading-[1.02] font-black tracking-[-0.01em] uppercase; font-stretch: 140%; }
+
+/* A block under a heavy ink bar, like a stub torn off the poster. */
+@utility card { @apply border-t-4 border-ink bg-surface; }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition
-    disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 px-5 py-2 text-center font-label text-base font-semibold uppercase
+    disabled:cursor-not-allowed;
 }
-@utility btn-primary { @apply btn bg-accent text-black hover:brightness-110; }
-@utility btn-ghost { @apply btn border border-line bg-transparent text-zinc-200 hover:bg-white/5; }
-@utility btn-danger { @apply btn border border-bad/40 bg-transparent text-bad hover:bg-bad/10; }
+@utility btn-primary {
+  @apply btn bg-accent text-ink hover:bg-accent-2 active:bg-ink active:text-canvas disabled:bg-raised disabled:text-muted;
+}
+@utility btn-ghost { @apply btn text-ink inset-ring-2 inset-ring-ink hover:bg-ink hover:text-canvas disabled:opacity-60; }
 
 @utility input {
-  @apply w-full rounded-xl border border-line bg-raised px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500
-    outline-none focus:border-accent/70 focus:ring-2 focus:ring-accent/20;
+  @apply min-h-12 w-full bg-canvas px-3.5 py-2.5 text-base text-ink inset-ring-2 inset-ring-ink placeholder:text-muted;
 }
-@utility label { @apply mb-1.5 block text-xs font-medium tracking-wider text-muted uppercase; }
-@utility chip { @apply rounded-full border border-line px-3.5 py-1.5 text-sm text-zinc-300 transition hover:bg-white/5; }
-@utility chip-active { @apply border-accent/60 bg-accent/10 text-accent; }
+@utility label { @apply mb-1.5 block font-label text-base font-semibold; }
+@utility chip { @apply inline-flex min-h-10 items-center px-3.5 font-label font-semibold inset-ring-2 inset-ring-ink hover:bg-surface; }
+@utility chip-active { @apply bg-ink text-canvas hover:bg-ink; }
+@utility link { @apply underline decoration-accent decoration-2 underline-offset-4 hover:decoration-ink; }
+
+/* Messages: teal for good news, orange for anything that needs attention. */
+@utility notice-ok { @apply bg-accent p-3 text-ink; }
+@utility notice-bad { @apply bg-accent-2 p-3 text-ink; }
+
+/* Seats that cannot be picked: hatched while on hold, an empty outline once sold. */
+@utility seat-held {
+  background: repeating-linear-gradient(45deg, var(--color-muted) 0 2px, var(--color-canvas) 2px 6px);
+}
+@utility seat-sold { @apply inset-ring inset-ring-line; }
+
+/*
+ * The poster: two flat inks that overlap by a strip and print dark green where they cross.
+ * The parts sit side by side, or stacked with .bill-stack (always) and below 48rem with .bill-wide.
+ */
+.bill { --first: var(--color-accent-2); --second: var(--color-accent); --lap: 0.375rem; position: relative; isolation: isolate; background: var(--color-canvas); }
+.bill[data-lead="teal"] { --first: var(--color-accent); --second: var(--color-accent-2); }
+.bill > * { position: relative; min-width: 0; }
+.bill > *::before { content: ""; position: absolute; z-index: -1; inset: 0; mix-blend-mode: multiply; }
+.bill > :first-child::before { background: var(--first); inset-inline-end: calc(-1 * var(--lap)); }
+.bill > :last-child::before { background: var(--second); inset-inline-start: calc(-1 * var(--lap)); }
+@media (width < 48rem) {
+  .bill-wide > :first-child::before { inset: 0 0 calc(-1 * var(--lap)); }
+  .bill-wide > :last-child::before { inset: calc(-1 * var(--lap)) 0 0; }
+}
+@media (width >= 48rem) { .bill-wide { --lap: 1.25rem; } }

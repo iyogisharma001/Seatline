@@ -8,12 +8,23 @@ export function eventDate(date: Date | string): string {
   }).format(new Date(date));
 }
 
-export function shortDate(date: Date | string): { month: string; day: string } {
+/** The parts of a date as a poster sets them: 30 / December / Wednesday / 8:00 PM. */
+export function dateParts(date: Date | string) {
   const d = new Date(date);
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', options).format(d);
   return {
-    month: new Intl.DateTimeFormat('en-US', { month: 'short' }).format(d).toUpperCase(),
     day: String(d.getDate()),
+    month: part({ month: 'long' }),
+    monthShort: part({ month: 'short' }),
+    weekday: part({ weekday: 'long' }),
+    weekdayShort: part({ weekday: 'short' }),
+    time: part({ hour: 'numeric', minute: '2-digit' }),
   };
+}
+
+/** Posters print in two inks. The event's hue decides which one leads: warm hues orange, cool ones teal. */
+export function leadInk(hue: number): 'orange' | 'teal' {
+  return hue >= 90 && hue < 230 ? 'teal' : 'orange';
 }
 
 export function timeAgo(date: Date | string): string {

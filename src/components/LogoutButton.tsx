@@ -10,7 +10,7 @@ export function LogoutButton() {
     <button
       type="button"
       disabled={pending}
-      className="rounded-full px-3 py-1.5 text-zinc-300 hover:bg-white/5"
+      className="cursor-pointer py-2.5 whitespace-nowrap hover:underline"
       onClick={() =>
         start(async () => {
           await fetch('/api/auth/logout', { method: 'POST' });

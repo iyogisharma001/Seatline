@@ -31,7 +31,7 @@ async function makeUser(name = 'Buyer') {
 async function makeEvent() {
   const venue = await prisma.venue.create({ data: { name: 'Test Hall', city: 'Testville', address: '1 Test St', rows: 3, seatsPerRow: 4 } });
   return createEvent({
-    title: 'Test Show', subtitle: '', description: 'A show for the test suite.', category: 'CONCERT', venueId: venue.id,
+    title: `Test Show ${++n} ${Date.now()}`, subtitle: '', description: 'A show for the test suite.', category: 'CONCERT', venueId: venue.id,
     startsAt: new Date(Date.now() + 7 * 86_400_000), standardPriceCents: 2000, premiumPriceCents: 5000,
     premiumRows: 1, maxPerOrder: 4, hue: 200, status: 'ON_SALE',
   });

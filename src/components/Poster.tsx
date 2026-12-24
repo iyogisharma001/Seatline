@@ -1,43 +1,47 @@
-import { shortDate } from '@/lib/format';
+import type { CSSProperties } from 'react';
+import { dateParts, leadInk } from '@/lib/format';
 
-const glyphs: Record<string, string> = {
-  CONCERT: 'M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z',
-  COMEDY: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-3.5 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM7 14h10a5 5 0 0 1-10 0Z',
-  THEATRE: 'M4 3h16v8a8 8 0 0 1-16 0V3Zm4 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm8 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-7 5a3 3 0 0 0 6 0H9Z',
-  SPORTS: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3 3 2.2-1.1 3.6h-3.8L9 7.2 12 5Zm-6.3 6 1.9-1.4 2.6 2-.9 3.4H7.4L5.7 11Zm12.6 0-1.7 4H14.7l-.9-3.4 2.6-2 1.9 1.4Z',
-  CONFERENCE: 'M4 4h16v11H4V4Zm2 2v7h12V6H6Zm3 11h6v2H9v-2Z',
-};
+/** Sizes a title so its longest word always fits its column. A wide capital is up to 1.06em. */
+function fitTitle(title: string): CSSProperties {
+  const longest = Math.max(4, ...title.split(/[\s-]+/).map((word) => word.length));
+  return { fontSize: `min(var(--title-max), calc(100cqw / ${(longest * 1.06).toFixed(2)}))` };
+}
 
-/** Generated poster art: a per-event gradient, a category glyph and the date. */
-export function Poster({
-  hue, category, startsAt, title, size = 'card',
-}: { hue: number; category: string; startsAt: Date | string; title: string; size?: 'card' | 'banner' }) {
-  const { month, day } = shortDate(startsAt);
-  const h2 = (hue + 50) % 360;
+/** The event as a two-ink gig poster, across the full width of its page. */
+export function Poster({ hue, startsAt, title, subtitle }: { hue: number; startsAt: Date; title: string; subtitle: string }) {
+  const { day, month, monthShort, weekday, weekdayShort, time } = dateParts(startsAt);
+  const edge = 'max(var(--spacing) * 12, (100vw - 80rem) / 2 + var(--spacing) * 12)';
   return (
-    <div
-      role="img"
-      aria-label={`${title} poster`}
-      className={`relative overflow-hidden ${size === 'banner' ? 'h-56 rounded-3xl sm:h-72' : 'h-44 rounded-t-2xl'}`}
-      style={{
-        background: `radial-gradient(120% 90% at 15% 10%, hsl(${hue} 85% 62% / .95), transparent 60%),
-          radial-gradient(90% 80% at 90% 100%, hsl(${h2} 90% 55% / .85), transparent 60%),
-          linear-gradient(135deg, hsl(${hue} 45% 14%), hsl(${h2} 50% 10%))`,
-      }}
-    >
-      <svg viewBox="0 0 24 24" className="absolute -right-6 -bottom-8 h-48 w-48 fill-white/15 rotate-[-12deg]" aria-hidden>
-        <path d={glyphs[category] ?? glyphs.CONCERT} />
-      </svg>
-      <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(255,255,255,.035)_0_1px,transparent_1px_4px)]" />
-      <div className="absolute top-4 left-4 rounded-xl bg-black/45 px-3 py-2 text-center backdrop-blur">
-        <div className="text-[10px] font-semibold tracking-widest text-white/75">{month}</div>
-        <div className="font-display text-2xl leading-none font-bold">{day}</div>
+    <div className="bill bill-wide mx-[calc(50%-50vw)] grid md:min-h-64 md:grid-cols-[3fr_1fr]" data-lead={leadInk(hue)} style={{ '--edge': edge } as CSSProperties}>
+      <div className="flex flex-col justify-between gap-3 px-4 pt-3.5 pb-5 md:gap-5 md:py-6 md:pr-8 md:pl-(--edge)">
+        <p className="font-semibold md:text-lg">{subtitle}</p>
+        <div className="@container">
+          <h1 className="display text-balance wrap-break-word [--title-max:3rem] md:[--title-max:5rem]" style={fitTitle(title)}>{title}</h1>
+        </div>
       </div>
-      {size === 'banner' && (
-        <h1 className="absolute bottom-5 left-6 max-w-[80%] font-display text-3xl font-extrabold tracking-tight drop-shadow-lg sm:text-5xl">
-          {title}
-        </h1>
-      )}
+      <div className="flex items-baseline justify-between gap-4 px-4 pt-6 pb-4 md:flex-col md:items-start md:py-6 md:pr-2 md:pl-8 lg:pr-6 lg:pl-14">
+        <p className="display text-xl md:hidden">{weekdayShort} {day} {monthShort}</p>
+        <p className="display text-6xl max-md:hidden">{day}<span className="mt-1 block text-base lg:text-xl">{month}</span></p>
+        <p className="display text-xl md:text-lg lg:text-2xl"><span className="block font-sans text-lg font-semibold tracking-normal normal-case [font-stretch:100%] max-md:hidden">{weekday}</span>{time}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The same poster cut down to a card. */
+export function PosterCard({ hue, startsAt, title, short }: { hue: number; startsAt: Date; title: string; short?: boolean }) {
+  const { day, monthShort, weekdayShort } = dateParts(startsAt);
+  return (
+    <div className={`bill grid ${short ? 'min-h-30' : 'min-h-44'} grid-cols-[minmax(0,1fr)_5.5rem]`} data-lead={leadInk(hue)}>
+      <div className="flex items-end p-4 pr-3">
+        <div className="@container w-full">
+          <h2 className="display wrap-break-word [--title-max:1.75rem]" style={fitTitle(title)}>{title}</h2>
+        </div>
+      </div>
+      <p className="flex flex-col justify-between py-4 pl-4">
+        <span className="font-label font-semibold">{weekdayShort}</span>
+        <span className="display text-3xl">{day}<span className="block text-base">{monthShort}</span></span>
+      </p>
     </div>
   );
 }

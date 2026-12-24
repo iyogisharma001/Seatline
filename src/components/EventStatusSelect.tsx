@@ -28,7 +28,7 @@ export function EventStatusSelect({ eventId, status }: { eventId: string; status
       value={value}
       disabled={busy}
       onChange={(e) => change(e.target.value as keyof typeof labels)}
-      className="rounded-lg border border-line bg-raised px-2 py-1.5 text-xs"
+      className="min-h-9 bg-canvas px-2 text-sm inset-ring-2 inset-ring-ink"
     >
       {Object.entries(labels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
     </select>
