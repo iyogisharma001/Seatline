@@ -29,20 +29,22 @@ export default async function TicketsPage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-3xl pt-10">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight">My tickets</h1>
+    <div className="mx-auto max-w-4xl pt-6 md:pt-10">
+      <h1 className="display text-2xl md:text-4xl">My tickets</h1>
 
       {pending.map((o) => (
-        <div key={o.id} className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 p-4 text-sm">
-          <span>Unpaid hold: <strong>{o.event.title}</strong> · {o.seatLabels.join(', ')}</span>
-          <Link href={`/checkout/${o.id}`} className="btn-primary !py-1.5">Finish checkout</Link>
+        <div key={o.id} className="notice-ok mt-6 flex flex-wrap items-center justify-between gap-3">
+          <span>Unpaid hold: <strong>{o.event.title}</strong>, seats {o.seatLabels.join(', ')}</span>
+          <Link href={`/checkout/${o.id}`} className="btn bg-ink text-canvas hover:bg-canvas hover:text-ink">Finish checkout</Link>
         </div>
       ))}
 
-      <div className="mt-8 space-y-4">
+      <div className="mt-6 space-y-5 md:mt-8">
         {tickets.length === 0 ? (
-          <div className="card p-10 text-center text-muted">
-            No upcoming tickets yet. <Link href="/" className="text-accent underline">Find an event</Link>
+          <div className="card p-5 md:p-8">
+            <h2 className="display text-xl md:text-2xl">No upcoming tickets yet</h2>
+            <p className="mt-3 max-w-prose">When you book a seat, your ticket and its QR code show up here, ready for the door.</p>
+            <Link href="/" className="btn-primary mt-5">Find an event</Link>
           </div>
         ) : (
           await Promise.all(tickets.sort(byEventThenSeat).map(async (t) => (
@@ -53,16 +55,16 @@ export default async function TicketsPage() {
 
       {history.length > 0 && (
         <section className="mt-12">
-          <h2 className="mb-3 font-display text-lg font-bold">Order history</h2>
-          <div className="card divide-y divide-line text-sm">
+          <h2 className="mb-3 display text-lg">Order history</h2>
+          <div className="divide-y divide-line border-t-4 border-b border-ink border-b-line">
             {history.map((o) => (
-              <Link key={o.id} href={o.status === 'PENDING' ? `/checkout/${o.id}` : `/orders/${o.id}`} className="flex items-center justify-between gap-4 p-4 hover:bg-white/[.02]">
+              <Link key={o.id} href={o.status === 'PENDING' ? `/checkout/${o.id}` : `/orders/${o.id}`} className="flex items-center justify-between gap-4 py-3 hover:bg-surface">
                 <div>
-                  <div className="font-medium">{o.event.title}</div>
-                  <div className="text-muted">{o.seatLabels.join(', ')} · {eventDate(o.createdAt)}</div>
+                  <div className="font-semibold">{o.event.title}</div>
+                  <div className="text-sm text-muted">Seats {o.seatLabels.join(', ')}, ordered {eventDate(o.createdAt)}</div>
                 </div>
                 <div className="text-right">
-                  <div>{money(o.totalCents)}</div>
+                  <div className="tabular-nums">{money(o.totalCents)}</div>
                   <StatusPill status={o.status} />
                 </div>
               </Link>
@@ -82,6 +84,6 @@ function byEventThenSeat(
 }
 
 function StatusPill({ status }: { status: string }) {
-  const tone = status === 'PAID' ? 'bg-ok/15 text-ok' : status === 'PENDING' ? 'bg-accent/15 text-accent' : 'bg-white/5 text-muted';
-  return <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${tone}`}>{status}</span>;
+  const tone = status === 'PAID' ? 'bg-accent' : status === 'PENDING' ? 'bg-accent-2' : 'bg-raised';
+  return <span className={`mt-1 inline-block px-2 font-label text-sm font-semibold ${tone}`}>{status}</span>;
 }
