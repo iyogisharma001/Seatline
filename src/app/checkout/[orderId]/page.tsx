@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { pageUser } from '@/lib/page-auth';
 import { config } from '@/lib/config';
 import { eventDate, money } from '@/lib/format';
+import { PosterCard } from '@/components/Poster';
 import { CheckoutPanel } from '@/components/CheckoutPanel';
 
 export const dynamic = 'force-dynamic';
@@ -27,35 +28,36 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
   const seats = [...order.seats].sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 
   return (
-    <div className="mx-auto max-w-4xl pt-10">
-      <Link href={`/events/${order.event.slug}`} className="text-sm text-muted hover:text-zinc-200">← Back to seat map</Link>
-      <h1 className="mt-3 mb-8 font-display text-3xl font-extrabold tracking-tight">Checkout</h1>
+    <div className="mx-auto max-w-5xl pt-5 md:pt-8">
+      <Link href={`/events/${order.event.slug}`} className="link inline-block py-1.5">Back to seat map</Link>
+      <h1 className="mt-2 mb-5 display text-2xl md:mb-7 md:text-4xl">Checkout</h1>
 
-      <div className="grid gap-6 md:grid-cols-[1fr_340px]">
-        <section className="card p-6">
-          <h2 className="font-display text-xl font-bold">{order.event.title}</h2>
-          <p className="mt-1 text-sm text-muted">{eventDate(order.event.startsAt)} · {order.event.venue.name}, {order.event.venue.city}</p>
-          <ul className="mt-6 divide-y divide-line text-sm">
+      <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_21.5rem] md:gap-12">
+        <section>
+          <PosterCard hue={order.event.hue} startsAt={order.event.startsAt} title={order.event.title} short />
+          <p className="mt-4 font-semibold">{eventDate(order.event.startsAt)}</p>
+          <p className="text-muted">{order.event.venue.name}, {order.event.venue.city}</p>
+          <ul className="mt-4 border-t-4 border-ink">
             {(seats.length ? seats : order.seatLabels.map((label) => ({ label, tier: null, priceCents: null }))).map((s) => (
-              <li key={s.label} className="flex justify-between py-2.5">
-                <span>Seat <strong>{s.label}</strong>{s.tier && <span className="text-muted"> · {s.tier === 'PREMIUM' ? 'Premium' : 'Standard'}</span>}</span>
+              <li key={s.label} className="flex items-baseline justify-between border-b border-line py-2.5 tabular-nums">
+                <span>Seat <strong className="display text-xl">{s.label}</strong>{s.tier && <span className="ml-2 text-muted">{s.tier === 'PREMIUM' ? 'Premium' : 'Standard'}</span>}</span>
                 {s.priceCents !== null && <span>{money(s.priceCents)}</span>}
               </li>
             ))}
           </ul>
-          <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-sm">
+          <dl className="mt-3 space-y-1.5 tabular-nums">
             <div className="flex justify-between text-muted"><dt>Tickets</dt><dd>{money(order.subtotalCents)}</dd></div>
             <div className="flex justify-between text-muted"><dt>Booking fees</dt><dd>{money(order.feeCents)}</dd></div>
-            <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd>{money(order.totalCents)}</dd></div>
+            <div className="flex items-baseline justify-between font-semibold"><dt>Total</dt><dd className="display text-2xl">{money(order.totalCents)}</dd></div>
           </dl>
           {order.payments.length > 0 && !closed && (
-            <p className="mt-4 text-xs text-muted">{order.payments.length} declined attempt(s). Your seats are still held, so you can try again.</p>
+            <p className="mt-4 text-sm text-muted">{order.payments.length} declined attempt{order.payments.length > 1 ? 's' : ''}. Your seats are still held, so you can try again.</p>
           )}
         </section>
 
         {closed ? (
           <div className="card space-y-4 p-6">
-            <p className="text-bad">This hold is {order.status.toLowerCase()} and its seats were released.</p>
+            <p className="notice-bad">This hold is {order.status.toLowerCase()} and its seats were released.</p>
             <Link href={`/events/${order.event.slug}`} className="btn-primary w-full">Pick seats again</Link>
           </div>
         ) : (

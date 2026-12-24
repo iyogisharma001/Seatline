@@ -65,32 +65,32 @@ export function CheckoutPanel({ orderId, expiresAt, totalLabel, holdMs, eventSlu
   return (
     <div className="card p-6">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-muted">Seats held for</span>
-        <span data-testid="countdown" className={`font-mono text-2xl font-bold tabular-nums ${left < 60_000 ? 'text-bad' : 'text-accent'}`}>
+        <span className="font-semibold">Seats held for</span>
+        <span data-testid="countdown" className={`display -mr-2 px-2 py-1 text-2xl tabular-nums ${left < 60_000 ? 'bg-accent-2' : ''}`}>
           {mm}:{ss}
         </span>
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/5">
-        <div className={`h-full transition-[width] duration-300 ${left < 60_000 ? 'bg-bad' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
+      <div className="mt-3 h-3 bg-canvas inset-ring-2 inset-ring-ink">
+        <div className={`h-full origin-left ${left < 60_000 ? 'bg-accent-2' : 'bg-accent'} inset-ring-2 inset-ring-ink`} style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
 
       {expired ? (
         <div className="mt-6 space-y-4">
-          <p className="rounded-lg bg-bad/10 p-3 text-sm text-bad">Your hold expired and the seats went back on sale.</p>
+          <p className="notice-bad">Your hold expired and the seats went back on sale.</p>
           <button type="button" className="btn-primary w-full" onClick={() => router.push(`/events/${eventSlug}`)}>Pick seats again</button>
         </div>
       ) : (
         <div className="mt-6 space-y-4">
-          <div className="rounded-xl border border-line bg-raised p-4 text-sm">
-            <div className="font-medium">Demo payment gateway</div>
-            <p className="mt-1 text-muted">No card details needed and no money moves. Payments are approved unless you choose to simulate a decline.</p>
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-zinc-300">
-              <input type="checkbox" checked={decline} onChange={(e) => setDecline(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
+          <div className="border-t border-line pt-4">
+            <div className="font-semibold">Demo payment gateway</div>
+            <p className="mt-1 text-sm text-muted">No card details needed and no money moves. Payments are approved unless you choose to simulate a decline.</p>
+            <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3">
+              <input type="checkbox" checked={decline} onChange={(e) => setDecline(e.target.checked)} className="size-6 shrink-0 accent-ink" />
               Simulate a declined card
             </label>
           </div>
-          {error && <p role="alert" className="rounded-lg bg-bad/10 p-3 text-sm text-bad">{error}</p>}
-          <button type="button" className="btn-primary w-full !py-3 text-base" disabled={!!busy} onClick={pay}>
+          {error && <p role="alert" className="notice-bad">{error}</p>}
+          <button type="button" className="btn-primary w-full text-lg" disabled={!!busy} onClick={pay}>
             {busy === 'pay' ? 'Processing payment…' : `Pay ${totalLabel}`}
           </button>
           <button type="button" className="btn-ghost w-full" disabled={!!busy} onClick={cancel}>

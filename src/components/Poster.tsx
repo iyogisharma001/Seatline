@@ -29,10 +29,10 @@ export function Poster({ hue, startsAt, title, subtitle }: { hue: number; starts
 }
 
 /** The same poster cut down to a card. */
-export function PosterCard({ hue, startsAt, title }: { hue: number; startsAt: Date; title: string }) {
+export function PosterCard({ hue, startsAt, title, short }: { hue: number; startsAt: Date; title: string; short?: boolean }) {
   const { day, monthShort, weekdayShort } = dateParts(startsAt);
   return (
-    <div className="bill grid min-h-44 grid-cols-[minmax(0,1fr)_5.5rem]" data-lead={leadInk(hue)}>
+    <div className={`bill grid ${short ? 'min-h-30' : 'min-h-44'} grid-cols-[minmax(0,1fr)_5.5rem]`} data-lead={leadInk(hue)}>
       <div className="flex items-end p-4 pr-3">
         <div className="@container w-full">
           <h2 className="display wrap-break-word [--title-max:1.75rem]" style={fitTitle(title)}>{title}</h2>
