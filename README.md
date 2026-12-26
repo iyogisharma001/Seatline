@@ -95,7 +95,7 @@ With the Redis fast path, the median hold request was about 40% faster. Total ti
 ## Tests
 
 ```bash
-npm test                              # 78 tests on a separate <db>_test database
+npm test                              # 84 tests on a separate <db>_test database
 npm run build && npm run test:e2e     # 6 browser journeys (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
@@ -140,7 +140,7 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 
 ## Deploying to Vercel
 
-`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, builds, then updates the admin login and runs the demo seed. The seed adds whichever of the six demo events are missing, months ahead, and moves the ones on sale further ahead when any is less than six months away. It never changes orders, tickets, events made in the admin console, or the status of a demo event you cancelled or unpublished. Migrations must stay additive, because the previous version keeps running until the new one is ready. Preview deploys only build, so a branch can never migrate the live database.
+`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, builds, then updates the admin login and runs the demo seed. The seed adds whichever of the six demo events are missing, months ahead, and moves the ones on sale further ahead when any is less than 30 days away. It never changes orders, tickets, events made in the admin console, or the status of a demo event you cancelled or unpublished. Migrations must stay additive, because the previous version keeps running until the new one is ready. Preview deploys only build, so a branch can never migrate the live database.
 
 Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the **Production** environment only. There is no background worker to host, because expired holds are released when an event is viewed or a seat is held.
 

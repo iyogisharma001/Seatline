@@ -15,20 +15,19 @@ import { syncAdminAccount } from '../src/lib/admin-account';
 import { hashPassword } from '../src/lib/auth-hash';
 import { buildSeats, slugify } from '../src/lib/seating';
 import { ticketCode } from '../src/lib/ticket-code';
-import { fromLocalTime, toLocalTime } from '../src/lib/timezone';
+import { daysAheadAt, fromLocalTime, toLocalTime } from '../src/lib/timezone';
 
 const prisma = new PrismaClient();
 const demo = process.argv.includes('--demo');
-const DEMO_MIN_DAYS_AHEAD = 182;
+/** Demo dates only move once an event is this close, because people hold tickets for them. */
+const DEMO_MIN_DAYS_AHEAD = 30;
 const FAN_EVENTS = new Set(['stand-up-saturdays', 'jazz-after-dark']);
 
 const day = 86_400_000;
 const VENUE_ZONE = 'Asia/Kolkata';
-/** `hour` o'clock on the venue's clock, whatever zone this script runs in. */
-const at = (daysAhead: number, hour: number) => {
-  const date = toLocalTime(new Date(Date.now() + daysAhead * day), VENUE_ZONE).slice(0, 10);
-  return fromLocalTime(`${date}T${String(hour).padStart(2, '0')}:00`, VENUE_ZONE)!;
-};
+/** When an event starts, on the venue's clock, whatever zone this script runs in. */
+const startOf = (spec: EventSpec) =>
+  daysAheadAt(new Date(Date.now()), demo ? spec.demoDaysAhead : spec.daysAhead, spec.hour, VENUE_ZONE, spec.weekday);
 
 const VENUES = {
   hall: { name: 'Lumen Concert Hall', city: 'Bengaluru', address: '12 MG Road', rows: 10, seatsPerRow: 16 },
@@ -40,6 +39,8 @@ type EventSpec = {
   title: string; subtitle: string; description: string; category: Category; venue: keyof typeof VENUES;
   /** Days from today in the local seed, and on the live demo. */
   daysAhead: number; demoDaysAhead: number; hour: number;
+  /** Moves the date on to this day of the week: 0 is Sunday, 6 is Saturday. */
+  weekday?: number;
   standard: number; premium: number; premiumRows: number; hue: number; soldShare: number;
 };
 
@@ -52,7 +53,7 @@ const EVENTS: EventSpec[] = [
   {
     title: 'Stand-Up Saturdays', subtitle: 'Five comics, one mic, zero filter', category: 'COMEDY', venue: 'club',
     description: 'A rotating line-up of touring and local comedians. Expect crowd work, new material and at least one bit that should not have worked but did. 18+.',
-    daysAhead: 3, demoDaysAhead: 215, hour: 21, standard: 1200, premium: 2500, premiumRows: 1, hue: 32, soldShare: 0.55,
+    daysAhead: 3, demoDaysAhead: 215, hour: 21, weekday: 6, standard: 1200, premium: 2500, premiumRows: 1, hue: 32, soldShare: 0.55,
   },
   {
     title: 'The Glass Orchard', subtitle: 'A new play in two acts', category: 'THEATRE', venue: 'hall',
@@ -125,7 +126,7 @@ async function refreshDemoDates() {
   if (!onSale.some((e) => e.startsAt.getTime() < Date.now() + DEMO_MIN_DAYS_AHEAD * day)) return;
   await prisma.$transaction(onSale.map((e) => {
     const spec = EVENTS.find((s) => slugify(s.title) === e.slug)!;
-    return prisma.event.update({ where: { id: e.id }, data: { startsAt: at(spec.demoDaysAhead, spec.hour) } });
+    return prisma.event.update({ where: { id: e.id }, data: { startsAt: startOf(spec) } });
   }));
   console.log(`Moved ${onSale.length} demo event(s) further ahead.`);
 }
@@ -144,7 +145,7 @@ async function createDemoEvent(spec: EventSpec, crowdId: string, fanId?: string,
     const event = await tx.event.create({
       data: {
         slug, title: spec.title, subtitle: spec.subtitle, description: spec.description, category: spec.category,
-        venueId: venue.id, startsAt: at(demo ? spec.demoDaysAhead : spec.daysAhead, spec.hour), hue: spec.hue,
+        venueId: venue.id, startsAt: startOf(spec), hue: spec.hue,
         standardPriceCents: spec.standard, premiumPriceCents: spec.premium, premiumRows: spec.premiumRows,
       },
     });

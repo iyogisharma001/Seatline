@@ -29,6 +29,17 @@ export function fromLocalTime(local: string, timeZone: string): Date | null {
   return match === undefined ? null : new Date(match);
 }
 
+/**
+ * `hour` o'clock at `timeZone`, `daysAhead` days after `from`. With a `weekday`
+ * (0 is Sunday) it is the first such day on or after that date.
+ */
+export function daysAheadAt(from: Date, daysAhead: number, hour: number, timeZone: string, weekday?: number): Date {
+  const date = new Date(`${toLocalTime(from, timeZone).slice(0, 10)}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + daysAhead);
+  if (weekday !== undefined) date.setUTCDate(date.getUTCDate() + ((weekday - date.getUTCDay() + 7) % 7));
+  return fromLocalTime(`${date.toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:00`, timeZone)!;
+}
+
 /** A short zone name such as IST or EST. Each English locale only knows its own region's names. */
 export function zoneLabel(date: Date, timeZone: string): string {
   const names = ['en-US', 'en-IN', 'en-GB', 'en-AU'].map((locale) =>

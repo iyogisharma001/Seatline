@@ -7,15 +7,23 @@ import { testDatabaseUrl } from './test-db';
 
 // The seed looks at every event, so it gets a schema of its own inside the test database.
 const schema = `seed_${randomUUID().slice(0, 8)}`;
-const url = new URL(testDatabaseUrl());
-url.searchParams.set('schema', schema);
-const db = new PrismaClient({ datasourceUrl: url.toString() });
+const urlFor = (name: string) => {
+  const url = new URL(testDatabaseUrl());
+  url.searchParams.set('schema', name);
+  return url.toString();
+};
+const db = new PrismaClient({ datasourceUrl: urlFor(schema) });
 const DAY = 86_400_000;
 
 // ADMIN_* are blank so the run does not depend on the developer's .env. TZ matches Vercel.
-const env = { ...process.env, DATABASE_URL: url.toString(), TZ: 'UTC', ADMIN_EMAIL: '', ADMIN_PASSWORD: '' };
-const run = (...args: string[]) => execFileSync(process.execPath, args, { env, encoding: 'utf8' });
-const seed = () => run('node_modules/tsx/dist/cli.mjs', 'prisma/seed.ts', '--demo');
+const env = { ...process.env, DATABASE_URL: urlFor(schema), TZ: 'UTC', ADMIN_EMAIL: '', ADMIN_PASSWORD: '' };
+const run = (args: string[], extra: Record<string, string> = {}) => execFileSync(process.execPath, args, { env: { ...env, ...extra }, encoding: 'utf8' });
+const migrate = (extra?: Record<string, string>) => run(['node_modules/prisma/build/index.js', 'migrate', 'deploy'], extra);
+/** Runs the real demo seed, optionally with its clock set some days ahead. */
+const seed = (daysLater = 0) => run(['node_modules/tsx/dist/cli.mjs', 'prisma/seed.ts', '--demo'], daysLater ? {
+  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(`const now=Date.now;Date.now=()=>now()+${daysLater * DAY}`)}`,
+} : {});
+const weekday = (date: Date) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' }).format(date);
 
 const demoEvents = () => db.event.findMany({ where: { NOT: { slug: 'midnight-frequencies-a1b2' } }, orderBy: { slug: 'asc' } });
 /** Everything a real person created, exactly as stored. */
@@ -29,7 +37,7 @@ describe('demo seed on a database that is already live', () => {
   let before: string;
 
   beforeAll(async () => {
-    run('node_modules/prisma/build/index.js', 'migrate', 'deploy');
+    migrate();
     // Like production today: three venues, one demo event stored as 8 PM UTC, a paid order, and an admin's own event.
     const [hall] = await Promise.all([
       db.venue.create({ data: { name: 'Lumen Concert Hall', city: 'Bengaluru', address: '12 MG Road', rows: 10, seatsPerRow: 16 } }),
@@ -74,6 +82,8 @@ describe('demo seed on a database that is already live', () => {
     expect(new Set(events.map((e) => e.startsAt.toISOString().slice(0, 10))).size).toBe(6);
     for (const e of events) expect(e.startsAt.getTime()).toBeGreaterThan(Date.now() + 182 * DAY);
 
+    expect(weekday(events.find((e) => e.slug === 'stand-up-saturdays')!.startsAt)).toBe('Saturday');
+
     // 8 PM UTC became 8 PM at the venue, on the same date.
     const midnight = events.find((e) => e.slug === 'midnight-frequencies')!;
     expect(eventDate(midnight.startsAt, 'Asia/Kolkata')).toBe(eventDate(old.startsAt, 'UTC').replace('UTC', 'IST'));
@@ -98,8 +108,27 @@ describe('demo seed on a database that is already live', () => {
     }
   });
 
+  it('moves nothing when it runs again 60 days later', async () => {
+    const events = await demoEvents();
+    expect(seed(60)).not.toContain('Moved');
+    expect(await demoEvents()).toEqual(events);
+    expect(await realData()).toBe(before);
+  });
+
+  it('moves every event on sale once one is under 30 days away, and keeps Saturdays', async () => {
+    const events = await demoEvents();
+    const first = Math.min(...events.map((e) => e.startsAt.getTime()));
+    const later = Math.ceil((first - Date.now()) / DAY) - 20;
+    expect(seed(later)).toContain('Moved 6 demo event(s)');
+    const moved = await demoEvents();
+    for (const e of moved) expect(e.startsAt.getTime()).toBeGreaterThan(Date.now() + (later + 200) * DAY);
+    expect(weekday(moved.find((e) => e.slug === 'stand-up-saturdays')!.startsAt)).toBe('Saturday');
+    expect(await realData()).toBe(before);
+    for (const e of events) await db.event.update({ where: { id: e.id }, data: { startsAt: e.startsAt } });
+  });
+
   it('keeps dates ahead without putting a cancelled or draft event back on sale', async () => {
-    const soon = new Date(Date.now() + 30 * DAY);
+    const soon = new Date(Date.now() + 10 * DAY);
     await db.event.update({ where: { slug: 'city-derby-night' }, data: { status: 'CANCELLED', startsAt: soon } });
     await db.event.update({ where: { slug: 'jazz-after-dark' }, data: { status: 'DRAFT', startsAt: soon } });
     await db.event.update({ where: { slug: 'stand-up-saturdays' }, data: { startsAt: soon } });
@@ -113,4 +142,19 @@ describe('demo seed on a database that is already live', () => {
     for (const e of onSale) expect(e.startsAt.getTime()).toBeGreaterThan(Date.now() + 182 * DAY);
     expect(await realData()).toBe(before);
   });
+});
+
+it('puts Stand-Up Saturdays on a Saturday in the local seed too', async () => {
+  const name = `${schema}_local`;
+  const local = new PrismaClient({ datasourceUrl: urlFor(name) });
+  try {
+    migrate({ DATABASE_URL: urlFor(name) });
+    run(['node_modules/tsx/dist/cli.mjs', 'prisma/seed.ts'], { DATABASE_URL: urlFor(name) });
+    const event = await local.event.findUniqueOrThrow({ where: { slug: 'stand-up-saturdays' } });
+    expect(weekday(event.startsAt)).toBe('Saturday');
+    expect(event.startsAt.getTime()).toBeGreaterThan(Date.now());
+  } finally {
+    await local.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    await local.$disconnect();
+  }
 });

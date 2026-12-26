@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/db';
 import { createEvent, createEventSchema } from '@/lib/catalog';
 import { dateParts, eventDate } from '@/lib/format';
-import { fromLocalTime, toLocalTime } from '@/lib/timezone';
+import { daysAheadAt, fromLocalTime, toLocalTime } from '@/lib/timezone';
 
 const EIGHT_PM_IST = new Date('2027-12-24T14:30:00Z');
 
@@ -40,6 +40,20 @@ describe.each(['UTC', 'Asia/Kolkata', 'America/New_York'])('event times with the
     expect(fromLocalTime('2027-11-07T01:30', 'America/New_York')?.toISOString()).toBe('2027-11-07T05:30:00.000Z'); // happens twice
     expect(fromLocalTime('2027-02-30T20:00', 'Asia/Kolkata')).toBeNull();
     expect(fromLocalTime('tomorrow', 'Asia/Kolkata')).toBeNull();
+  });
+
+  it('finds the next given weekday on the venue’s clock, from any day of the week', () => {
+    for (let i = 0; i < 7; i++) {
+      // 20:00 UTC is already the next day in India.
+      const from = new Date(Date.UTC(2026, 11, 26 + i, 20));
+      const saturday = daysAheadAt(from, 10, 21, 'Asia/Kolkata', 6);
+      expect(eventDate(saturday, 'Asia/Kolkata')).toMatch(/^Sat, .* 9:00 PM IST$/);
+      const plain = daysAheadAt(from, 10, 21, 'Asia/Kolkata');
+      expect(toLocalTime(plain, 'Asia/Kolkata')).toBe(`2027-01-${String(6 + i).padStart(2, '0')}T21:00`);
+      const wait = (saturday.getTime() - plain.getTime()) / 86_400_000;
+      expect(wait).toBeGreaterThanOrEqual(0);
+      expect(wait).toBeLessThan(7);
+    }
   });
 
   it('creates an event at the venue’s local time, and still accepts exact timestamps', async () => {
