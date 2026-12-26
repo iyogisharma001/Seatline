@@ -95,12 +95,12 @@ With the Redis fast path, the median hold request was about 40% faster. Total ti
 ## Tests
 
 ```bash
-npm test                              # 50 tests on a separate <db>_test database
-npm run build && npm run test:e2e     # 3 browser journeys (uses your installed Chrome)
+npm test                              # 78 tests on a separate <db>_test database
+npm run build && npm run test:e2e     # 6 browser journeys (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
 
-The 19 booking scenarios run twice, with and without Redis. They cover 25 buyers racing for the same seats, overlapping selections, racing and repeated payments, declines, late payments, expired holds and five scanners on one ticket.
+The 24 booking scenarios run twice, with and without Redis. They cover 25 buyers racing for the same seats, overlapping selections, racing and repeated payments, declines, late payments, expired holds, an event cancelled in the middle of payments and new holds, and five scanners on one ticket. Event times are tested with the server in three timezones, and the demo seed against a database that already has real orders.
 
 CI runs all of this on Node 22 and 24, and builds the Docker image, on every pull request and every push to `main`.
 
@@ -140,7 +140,7 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 
 ## Deploying to Vercel
 
-`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, seeds one demo event, updates the admin login, then builds. Preview deploys only build, so a branch can never migrate the live database.
+`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, builds, then updates the admin login and runs the demo seed. The seed adds whichever of the six demo events are missing, months ahead, and moves the ones on sale further ahead when any is less than six months away. It never changes orders, tickets, events made in the admin console, or the status of a demo event you cancelled or unpublished. Migrations must stay additive, because the previous version keeps running until the new one is ready. Preview deploys only build, so a branch can never migrate the live database.
 
 Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the **Production** environment only. There is no background worker to host, because expired holds are released when an event is viewed or a seat is held.
 
