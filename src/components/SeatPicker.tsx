@@ -1,14 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SeatView } from '@/lib/booking';
+import { clearPicks, loadPicks, savePicks } from '@/lib/saved-picks';
 
 const money = (cents: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
 /** The most seats a phone can show side by side at a size that is easy to tap. */
 const SEATS_PER_BLOCK = 10;
+
+const canPick = (seat?: SeatView) => seat?.status === 'AVAILABLE' || seat?.status === 'MINE';
+
+const lostNotice = (labels: string[]) => (labels.length === 1
+  ? `Seat ${labels[0]} is no longer available, so we removed it from your selection.`
+  : `Seats ${labels.join(', ')} are no longer available, so we removed them from your selection.`);
 
 type Props = {
   eventId: string;
@@ -29,16 +36,24 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Set once the buyer changes or restores a selection; until then there is nothing worth saving.
+  const unsaved = useRef(false);
+
   const refresh = useCallback(async () => {
-    const res = await fetch(`/api/events/${eventId}/seats`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const data: { seats: SeatView[] } = await res.json();
+    let data: { seats: SeatView[] };
+    try {
+      const res = await fetch(`/api/events/${eventId}/seats`, { cache: 'no-store' });
+      if (!res.ok) return;
+      data = await res.json();
+    } catch {
+      return; // offline: the next poll tries again
+    }
     setSeats(data.seats);
     setSelected((prev) => {
       const byId = new Map(data.seats.map((s) => [s.id, s]));
-      const lost = [...prev].filter((id) => !['AVAILABLE', 'MINE'].includes(byId.get(id)?.status ?? ''));
+      const lost = [...prev].filter((id) => !canPick(byId.get(id)));
       if (!lost.length) return prev;
-      setNotice(`${lost.map((id) => byId.get(id)?.label).join(', ')} just sold. We removed it from your selection.`);
+      setNotice(lostNotice(lost.map((id) => byId.get(id)?.label ?? id)));
       return new Set([...prev].filter((id) => !lost.includes(id)));
     });
   }, [eventId]);
@@ -67,6 +82,25 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
     return mine === undefined ? 0 : Math.floor(mine / blockSize);
   });
 
+  // Bring back seats picked before signing in, or before a reload.
+  useEffect(() => {
+    if (!onSale) return;
+    const saved = new Set(loadPicks(eventId));
+    const known = initialSeats.filter((s) => saved.has(s.id));
+    if (!known.length) return;
+    const kept = known.filter(canPick).slice(0, maxPerOrder);
+    const lost = known.filter((s) => !canPick(s)).map((s) => s.label);
+    unsaved.current = true;
+    setSelected(new Set(kept.map((s) => s.id)));
+    if (lost.length) setNotice(lostNotice(lost));
+    if (kept.length) setBlock(Math.floor(initialSeats.filter((s) => s.row === kept[0].row).indexOf(kept[0]) / blockSize));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit; polling keeps the selection current afterwards
+  }, [eventId]);
+
+  useEffect(() => {
+    if (unsaved.current) savePicks(eventId, [...selected]);
+  }, [eventId, selected]);
+
   const chosen = seats.filter((s) => selected.has(s.id));
   const subtotal = chosen.reduce((sum, s) => sum + s.priceCents, 0);
   const fees = chosen.length * feeCents;
@@ -75,6 +109,7 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
   function toggle(seat: SeatView) {
     setError(null);
     setNotice(null);
+    unsaved.current = true;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(seat.id)) next.delete(seat.id);
@@ -84,11 +119,13 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
     });
   }
 
+  function signInFirst() {
+    savePicks(eventId, [...selected]);
+    router.push(`/login?next=${encodeURIComponent(`/events/${slug}`)}`);
+  }
+
   async function hold() {
-    if (!signedIn) {
-      router.push(`/login?next=${encodeURIComponent(`/events/${slug}`)}`);
-      return;
-    }
+    if (!signedIn) return signInFirst();
     setBusy(true);
     setError(null);
     try {
@@ -98,13 +135,17 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
         body: JSON.stringify({ eventId, seatIds: [...selected] }),
       });
       const data = await res.json();
-      if (res.status === 401) return router.push(`/login?next=${encodeURIComponent(`/events/${slug}`)}`);
+      if (res.status === 401) return signInFirst();
       if (!res.ok) {
         setError(data.error?.message ?? 'Could not hold those seats.');
         await refresh();
         return;
       }
+      unsaved.current = false;
+      clearPicks(eventId);
       router.push(`/checkout/${data.order.id}`);
+    } catch {
+      setError('We couldn’t reach Seatline. Check your connection, then press Hold again. Your selection is still here.');
     } finally {
       setBusy(false);
     }

@@ -18,7 +18,11 @@ export function AuthForm({ mode, next }: { mode: 'login' | 'register'; next: str
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(Object.fromEntries(form)),
-    });
+    }).catch(() => null);
+    if (!res) {
+      setBusy(false);
+      return setError('We couldn’t reach Seatline. Check your connection and try again.');
+    }
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(data.error?.message ?? 'Something went wrong.');
