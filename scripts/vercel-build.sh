@@ -6,7 +6,11 @@ set -e
 if [ "$VERCEL_ENV" = "production" ]; then
   # Migrations take a session-level lock, which a transaction pooler cannot hold.
   DATABASE_URL="${DATABASE_URL_UNPOOLED:-$DATABASE_URL}" npx prisma migrate deploy
-  npx tsx prisma/seed.ts --demo
 fi
 
 npx next build
+
+# Seeding comes last, so a failed build never changes the live events.
+if [ "$VERCEL_ENV" = "production" ]; then
+  npx tsx prisma/seed.ts --demo
+fi

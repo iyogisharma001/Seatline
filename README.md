@@ -48,8 +48,8 @@ Payments use a simulated gateway, and no money moves. Tick "Simulate a declined 
 
 ## What it does
 
-- **Buyers:** search and filter events, a seat map that refreshes every 4 seconds, timed holds (8 minutes by default), checkout with retry after a decline, QR tickets and order history.
-- **Organisers:** revenue and occupancy dashboard, event creation with generated seating and two price tiers, publish or cancel an event, and door check-in by typed code or USB/Bluetooth scanner.
+- **Buyers:** search and filter events, a seat map that refreshes every 4 seconds, seats that stay picked while you sign in, timed holds (8 minutes by default), checkout with retry after a decline, QR tickets and order history.
+- **Organisers:** revenue and occupancy dashboard, event creation with generated seating and two price tiers, start times on the venue's own clock, publish or cancel an event, and door check-in by typed code or USB/Bluetooth scanner.
 
 ## How the booking engine works
 
@@ -74,6 +74,7 @@ sequenceDiagram
 - **Redis is an optional fast path.** It turns away most losing requests before they queue on a row lock. If Redis is down, booking continues on PostgreSQL alone.
 - **One charge per order.** The order row is locked while a payment attempt is recorded. Repeating an `Idempotency-Key` returns the original payment.
 - **Late or repeated gateway results are safe.** A success that arrives after the hold expired is marked refunded and never booked. A repeated result is applied once.
+- **Cancelling an event wins cleanly.** No payment can start afterwards, and one already processing is refunded with no ticket issued.
 - **Holds expire without a scheduler.** Every read and write treats an expired hold as free.
 - **Check-in is a conditional update**, so racing scanners admit a ticket once.
 
@@ -94,12 +95,12 @@ With the Redis fast path, the median hold request was about 40% faster. Total ti
 ## Tests
 
 ```bash
-npm test                              # 50 tests on a separate <db>_test database
-npm run build && npm run test:e2e     # 3 browser journeys (uses your installed Chrome)
+npm test                              # 84 tests on a separate <db>_test database
+npm run build && npm run test:e2e     # 6 browser journeys (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
 
-The 19 booking scenarios run twice, with and without Redis. They cover 25 buyers racing for the same seats, overlapping selections, racing and repeated payments, declines, late payments, expired holds and five scanners on one ticket.
+The 24 booking scenarios run twice, with and without Redis. They cover 25 buyers racing for the same seats, overlapping selections, racing and repeated payments, declines, late payments, expired holds, an event cancelled in the middle of payments and new holds, and five scanners on one ticket. Event times are tested with the server in three timezones, and the demo seed against a database that already has real orders.
 
 CI runs all of this on Node 22 and 24, and builds the Docker image, on every pull request and every push to `main`.
 
@@ -139,7 +140,7 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 
 ## Deploying to Vercel
 
-`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, seeds one demo event, updates the admin login, then builds. Preview deploys only build, so a branch can never migrate the live database.
+`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, builds, then updates the admin login and runs the demo seed. The seed adds whichever of the six demo events are missing, months ahead, and moves the ones on sale further ahead when any is less than 30 days away. It never changes orders, tickets, events made in the admin console, or the status of a demo event you cancelled or unpublished. Migrations must stay additive, because the previous version keeps running until the new one is ready. Preview deploys only build, so a branch can never migrate the live database.
 
 Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the **Production** environment only. There is no background worker to host, because expired holds are released when an event is viewed or a seat is held.
 
@@ -158,6 +159,6 @@ scripts/           Vercel build, on-sale benchmark
 ## Limits
 
 - The payment gateway and refunds are simulated. A real one needs signed webhooks, reconciliation and a job that sends refunds.
-- Cancelling an event stops sales and check-in, but does not refund buyers.
+- Cancelling an event stops sales and check-in, and refunds payments still processing, but does not refund tickets already paid for.
 - There is no email verification, password reset or ticket email yet.
 - Per-address rate limits rely on a reverse proxy adding the client address. Login is also limited per account, which does not.

@@ -40,7 +40,7 @@ export default async function AdminPage() {
                 <tr key={e.id}>
                   <td className="p-4">
                     <Link href={`/events/${e.slug}`} className="font-semibold link">{e.title}</Link>
-                    <div className="text-xs text-muted">{eventDate(e.startsAt)}, {e.venue.name}</div>
+                    <div className="text-xs text-muted">{eventDate(e.startsAt, e.venue.timezone)}, {e.venue.name}</div>
                   </td>
                   <td className="w-64 p-4">
                     <div className="flex h-2 overflow-hidden bg-canvas inset-ring inset-ring-ink" aria-label={`${e.booked} sold, ${e.held} held of ${e.total}`}>

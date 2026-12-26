@@ -26,7 +26,7 @@ export default async function OrderPage({ params, searchParams }: {
   if (order.status === 'PENDING') redirect(`/checkout/${order.id}`);
 
   const payment = order.payments.find((p) => p.status === 'SUCCEEDED');
-  const refunded = order.payments.some((p) => p.status === 'REFUNDED');
+  const refund = order.payments.find((p) => p.status === 'REFUNDED');
 
   return (
     <div className="mx-auto max-w-4xl pt-6 md:pt-10">
@@ -42,7 +42,7 @@ export default async function OrderPage({ params, searchParams }: {
       ) : (
         <div className="mb-8">
           <h1 className="display text-2xl wrap-break-word md:text-4xl">Order {order.status.toLowerCase()}</h1>
-          <p className="mt-2 text-muted">Seats {order.seatLabels.join(', ')} were released. {refunded ? 'Your payment arrived too late and was refunded.' : 'Nothing was charged.'}</p>
+          <p className="mt-2 text-muted">Seats {order.seatLabels.join(', ')} were released. {refund ? `${refund.failureReason}. Your payment was refunded.` : 'Nothing was charged.'}</p>
           <Link href={`/events/${order.event.slug}`} className="btn-primary mt-4">Back to the event</Link>
         </div>
       )}

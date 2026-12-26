@@ -10,7 +10,7 @@ export const GET = route(async (req: Request) => {
   return NextResponse.json({
     events: events.map((e) => ({
       id: e.id, slug: e.slug, title: e.title, subtitle: e.subtitle, category: e.category, startsAt: e.startsAt,
-      venue: { name: e.venue.name, city: e.venue.city },
+      venue: { name: e.venue.name, city: e.venue.city, timezone: e.venue.timezone },
       fromPriceCents: Math.min(e.standardPriceCents, e.premiumPriceCents),
       seats: { total: e.total, available: e.available },
     })),

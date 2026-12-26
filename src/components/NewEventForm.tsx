@@ -8,11 +8,13 @@ const CATEGORIES = [
   ['CONCERT', 'Concert'], ['COMEDY', 'Comedy'], ['THEATRE', 'Theatre'], ['SPORTS', 'Sports'], ['CONFERENCE', 'Conference'],
 ] as const;
 
-export function NewEventForm({ venues }: { venues: { id: string; label: string; rows: number }[] }) {
+export function NewEventForm({ venues }: { venues: { id: string; label: string; rows: number; timezone: string }[] }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [hue, setHue] = useState(260);
+  const [venueId, setVenueId] = useState(venues[0]?.id);
+  const timezone = venues.find((v) => v.id === venueId)?.timezone;
 
   async function submit(form: FormData) {
     setBusy(true);
@@ -24,7 +26,7 @@ export function NewEventForm({ venues }: { venues: { id: string; label: string; 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         title: f.title, subtitle: f.subtitle, description: f.description, category: f.category, venueId: f.venueId,
-        startsAt: new Date(f.startsAt).toISOString(),
+        startsAt: f.startsAt, // no zone: the server reads it on the venue's clock
         standardPriceCents: dollars(f.standard), premiumPriceCents: dollars(f.premium),
         premiumRows: Number(f.premiumRows), maxPerOrder: Number(f.maxPerOrder), hue, status: f.status,
       }),
@@ -36,7 +38,7 @@ export function NewEventForm({ venues }: { venues: { id: string; label: string; 
   }
 
   return (
-    <form action={submit} className="card space-y-5 p-6">
+    <form action={submit} onReset={() => setVenueId(venues[0]?.id)} className="card space-y-5 p-6">
       <div><label className="label" htmlFor="title">Title</label><input id="title" name="title" required minLength={3} maxLength={80} className="input" /></div>
       <div><label className="label" htmlFor="subtitle">Tagline</label><input id="subtitle" name="subtitle" maxLength={120} className="input" /></div>
       <div><label className="label" htmlFor="description">Description</label><textarea id="description" name="description" required minLength={10} rows={4} className="input" /></div>
@@ -47,9 +49,13 @@ export function NewEventForm({ venues }: { venues: { id: string; label: string; 
         </div>
         <div>
           <label className="label" htmlFor="venueId">Venue</label>
-          <select id="venueId" name="venueId" className="input">{venues.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
+          <select id="venueId" name="venueId" className="input" onChange={(e) => setVenueId(e.target.value)}>{venues.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
         </div>
-        <div><label className="label" htmlFor="startsAt">Starts at</label><input id="startsAt" name="startsAt" type="datetime-local" required className="input" /></div>
+        <div>
+          <label className="label" htmlFor="startsAt">Starts at</label>
+          <input id="startsAt" name="startsAt" type="datetime-local" required className="input" aria-describedby="startsAt-zone" />
+          <p id="startsAt-zone" className="mt-1 text-sm text-muted">Local time at the venue{timezone && ` (${timezone})`}</p>
+        </div>
         <div>
           <label className="label" htmlFor="status">Publish</label>
           <select id="status" name="status" className="input"><option value="ON_SALE">On sale now</option><option value="DRAFT">Save as draft</option></select>
