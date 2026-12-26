@@ -10,7 +10,7 @@ export default async function NewEventPage() {
   return (
     <div className="mx-auto max-w-2xl">
       <h2 className="mb-6 display text-lg">Create an event</h2>
-      <NewEventForm venues={venues.map((v) => ({ id: v.id, label: `${v.name}, ${v.city} (${v.rows * v.seatsPerRow} seats)`, rows: v.rows }))} />
+      <NewEventForm venues={venues.map((v) => ({ id: v.id, label: `${v.name}, ${v.city} (${v.rows * v.seatsPerRow} seats)`, rows: v.rows, timezone: v.timezone }))} />
     </div>
   );
 }

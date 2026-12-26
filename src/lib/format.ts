@@ -1,25 +1,31 @@
+import { zoneLabel } from './timezone';
+
 export function money(cents: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 }
 
-export function eventDate(date: Date | string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
-  }).format(new Date(date));
+/** A date on the venue's clock, whatever zone the server runs in. */
+export function eventDate(date: Date | string, timeZone: string): string {
+  const d = new Date(date);
+  const text = new Intl.DateTimeFormat('en-US', {
+    timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  }).format(d);
+  return `${text} ${zoneLabel(d, timeZone)}`;
 }
 
-/** The parts of a date as a poster sets them: 30 / December / 2026 / Wednesday / 8:00 PM. */
-export function dateParts(date: Date | string) {
+/** The parts of a date as a poster sets them: 30 / December / 2026 / Wednesday / 8:00 PM / IST. */
+export function dateParts(date: Date | string, timeZone: string) {
   const d = new Date(date);
-  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', options).format(d);
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(d);
   return {
-    day: String(d.getDate()),
+    day: part({ day: 'numeric' }),
     month: part({ month: 'long' }),
     monthShort: part({ month: 'short' }),
     year: part({ year: 'numeric' }),
     weekday: part({ weekday: 'long' }),
     weekdayShort: part({ weekday: 'short' }),
     time: part({ hour: 'numeric', minute: '2-digit' }),
+    zone: zoneLabel(d, timeZone),
   };
 }
 

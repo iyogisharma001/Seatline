@@ -73,7 +73,7 @@ test('buyer books seats end to end and staff admit the tickets once', async ({ p
   await expect(door.getByTestId('checkin-result')).toContainText('Admit');
   await door.getByLabel('Ticket code').fill(codes[0]);
   await door.getByRole('button', { name: 'Check in' }).click();
-  await expect(door.getByTestId('checkin-result')).toContainText('Already used');
+  await expect(door.getByTestId('checkin-result')).toContainText(/Already used at \d+:\d\d [AP]M IST/);
   await staff.close();
 
   // The buyer's ticket wallet shows the check-in.
@@ -87,6 +87,29 @@ test('signed-out visitors are sent to sign in before holding seats', async ({ pa
   await page.getByRole('button', { name: 'Hold 1 seat' }).click();
   await page.waitForURL('**/login?next=*');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
+test.describe('from a browser in New York', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('an event entered as 8 PM starts at 8 PM at the venue', async ({ page }) => {
+    await page.goto('/login?next=/admin/events/new');
+    await page.getByLabel('Email').fill(ADMIN_EMAIL);
+    await page.getByLabel('Password').fill(ADMIN_PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/admin/events/new');
+    await expect(page.getByText('Local time at the venue (Asia/Kolkata)')).toBeVisible();
+
+    const year = new Date().getFullYear() + 1;
+    await page.getByLabel('Title').fill('Timezone check');
+    await page.getByLabel('Description').fill('Created by the browser tests.');
+    await page.getByLabel('Starts at').fill(`${year}-12-24T20:00`);
+    await page.getByLabel('Publish').selectOption('DRAFT'); // keeps it off the public listing
+    await page.getByRole('button', { name: 'Create event' }).click();
+    await page.waitForURL('**/events/timezone-check-*');
+    await expect(page.getByText('8:00 PM IST')).toBeVisible();
+    await expect(page.getByText(`24 Dec ${year}`)).toBeAttached(); // phone layout of the same date
+  });
 });
 
 test('non-admins cannot open the admin console', async ({ page }) => {

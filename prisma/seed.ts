@@ -13,6 +13,7 @@ import { syncAdminAccount } from '../src/lib/admin-account';
 import { hashPassword } from '../src/lib/auth-hash';
 import { buildSeats, slugify } from '../src/lib/seating';
 import { ticketCode } from '../src/lib/ticket-code';
+import { fromLocalTime, toLocalTime } from '../src/lib/timezone';
 
 const prisma = new PrismaClient();
 const demo = process.argv.includes('--demo');
@@ -20,10 +21,11 @@ const DEMO_EVENT = 'midnight-frequencies';
 const DEMO_DAYS_AHEAD = 365;
 
 const day = 86_400_000;
+const VENUE_ZONE = 'Asia/Kolkata';
+/** `hour` o'clock on the venue's clock, whatever zone this script runs in. */
 const at = (daysAhead: number, hour: number) => {
-  const d = new Date(Date.now() + daysAhead * day);
-  d.setHours(hour, 0, 0, 0);
-  return d;
+  const date = toLocalTime(new Date(Date.now() + daysAhead * day), VENUE_ZONE).slice(0, 10);
+  return fromLocalTime(`${date}T${String(hour).padStart(2, '0')}:00`, VENUE_ZONE)!;
 };
 
 async function main() {
@@ -36,6 +38,14 @@ async function main() {
       data: { startsAt: at(DEMO_DAYS_AHEAD, 20) },
     });
     if (moved.count) console.log('Moved the demo event a year ahead.');
+
+    // Earlier versions stored 8 PM in the build server's zone (UTC). Keep the date and put it back on the venue's clock.
+    const event = await prisma.event.findUnique({ where: { slug: DEMO_EVENT }, include: { venue: true } });
+    if (event && !toLocalTime(event.startsAt, event.venue.timezone).endsWith('T20:00')) {
+      const startsAt = fromLocalTime(`${event.startsAt.toISOString().slice(0, 10)}T20:00`, event.venue.timezone)!;
+      await prisma.event.update({ where: { id: event.id }, data: { startsAt } });
+      console.log('Corrected the demo event to 8 PM at the venue.');
+    }
   }
   if ((await prisma.event.count()) > 0) {
     console.log('Seed skipped: events already exist.');

@@ -38,6 +38,8 @@ erDiagram
 
 `EventSeat` is materialised per event when it is created, so seat state for one event never contends with another. Each row carries `status`, `orderId`, `heldUntil` and a `version` counter.
 
+Each `Venue` has an IANA `timezone` (default `Asia/Kolkata`). `Event.startsAt` is stored as an exact instant and always shown on the venue's clock, whatever zone the server or the browser runs in. The admin form sends the time as typed, with no zone, and the server reads it on the venue's clock. The API also accepts a timestamp with an offset.
+
 ## State machines
 
 **Seat:** `AVAILABLE → HELD → BOOKED`; `HELD → AVAILABLE` on cancel or expiry. A `HELD` seat whose `heldUntil` has passed is treated as `AVAILABLE` by every reader and writer.

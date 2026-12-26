@@ -6,7 +6,7 @@ type Props = {
   seat: string;
   tier: string;
   checkedInAt: Date | null;
-  event: { title: string; startsAt: Date; hue: number; venue: { name: string; city: string } };
+  event: { title: string; startsAt: Date; hue: number; venue: { name: string; city: string; timezone: string } };
   holder: string;
 };
 
@@ -23,7 +23,7 @@ export async function TicketCard({ code, seat, tier, checkedInAt, event, holder 
       <div className={`flex min-w-0 flex-1 flex-col justify-between gap-6 p-5 sm:p-6 ${leadInk(event.hue) === 'teal' ? 'bg-accent' : 'bg-accent-2'}`}>
         <div>
           <h3 className="display text-xl wrap-break-word sm:text-2xl">{event.title}</h3>
-          <p className="mt-3 font-semibold">{eventDate(event.startsAt)}</p>
+          <p className="mt-3 font-semibold">{eventDate(event.startsAt, event.venue.timezone)}</p>
           <p>{event.venue.name}, {event.venue.city}</p>
         </div>
         <dl className="flex flex-wrap gap-x-8 gap-y-3">

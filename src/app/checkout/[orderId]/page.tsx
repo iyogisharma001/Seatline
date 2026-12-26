@@ -34,8 +34,8 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
 
       <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_21.5rem] md:gap-12">
         <section>
-          <PosterCard hue={order.event.hue} startsAt={order.event.startsAt} title={order.event.title} short />
-          <p className="mt-4 font-semibold">{eventDate(order.event.startsAt)}</p>
+          <PosterCard hue={order.event.hue} startsAt={order.event.startsAt} timeZone={order.event.venue.timezone} title={order.event.title} short />
+          <p className="mt-4 font-semibold">{eventDate(order.event.startsAt, order.event.venue.timezone)}</p>
           <p className="text-muted">{order.event.venue.name}, {order.event.venue.city}</p>
           <ul className="mt-4 border-t-4 border-ink">
             {(seats.length ? seats : order.seatLabels.map((label) => ({ label, tier: null, priceCents: null }))).map((s) => (

@@ -22,7 +22,7 @@ export default async function TicketsPage() {
     }),
     prisma.order.findMany({
       where: { userId: user.id },
-      include: { event: { select: { title: true } } },
+      include: { event: { select: { title: true, venue: { select: { timezone: true } } } } },
       orderBy: { createdAt: 'desc' },
       take: 10,
     }),
@@ -61,7 +61,7 @@ export default async function TicketsPage() {
               <Link key={o.id} href={o.status === 'PENDING' ? `/checkout/${o.id}` : `/orders/${o.id}`} className="flex items-center justify-between gap-4 py-3 hover:bg-surface">
                 <div>
                   <div className="font-semibold">{o.event.title}</div>
-                  <div className="text-sm text-muted">Seats {o.seatLabels.join(', ')}, ordered {eventDate(o.createdAt)}</div>
+                  <div className="text-sm text-muted">Seats {o.seatLabels.join(', ')}, ordered {eventDate(o.createdAt, o.event.venue.timezone)}</div>
                 </div>
                 <div className="text-right">
                   <div className="tabular-nums">{money(o.totalCents)}</div>

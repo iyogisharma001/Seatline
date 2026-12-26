@@ -34,7 +34,7 @@ export default async function EventPage({ params }: Params) {
 
   return (
     <div className="flex flex-col">
-      <Poster hue={event.hue} startsAt={event.startsAt} title={event.title} subtitle={event.subtitle} />
+      <Poster hue={event.hue} startsAt={event.startsAt} timeZone={event.venue.timezone} title={event.title} subtitle={event.subtitle} />
 
       {/* On a phone the seat map comes before the description; the venue stays on top. */}
       <dl className="contents md:my-5 md:grid md:grid-cols-[1.6fr_1fr_1fr] md:gap-12">

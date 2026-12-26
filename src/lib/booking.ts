@@ -350,14 +350,14 @@ export async function finalizePayment(paymentId: string, result: ChargeResult): 
 /* ------------------------------------------------------------------ check-in */
 
 export type CheckInResult =
-  | { result: 'OK' | 'ALREADY_CHECKED_IN'; code: string; seat: string; holder: string; event: string; checkedInAt: Date }
+  | { result: 'OK' | 'ALREADY_CHECKED_IN'; code: string; seat: string; holder: string; event: string; checkedInAt: Date; timeZone: string }
   | { result: 'INVALID' | 'WRONG_EVENT' | 'EVENT_CANCELLED'; code: string; event?: string };
 
 export async function checkInTicket(rawCode: string, eventId?: string): Promise<CheckInResult> {
   const code = rawCode.trim().toUpperCase();
   const find = () => prisma.ticket.findUnique({
     where: { code },
-    include: { event: { select: { id: true, title: true, status: true } }, seat: { select: { label: true } }, user: { select: { name: true } } },
+    include: { event: { select: { id: true, title: true, status: true, venue: { select: { timezone: true } } } }, seat: { select: { label: true } }, user: { select: { name: true } } },
   });
   const ticket = await find();
   if (!ticket) return { result: 'INVALID', code };
@@ -367,7 +367,7 @@ export async function checkInTicket(rawCode: string, eventId?: string): Promise<
   const now = new Date();
   // Conditional update: two scanners racing on one ticket admit it only once.
   const claimed = await prisma.ticket.updateMany({ where: { id: ticket.id, checkedInAt: null }, data: { checkedInAt: now } });
-  const base = { code, seat: ticket.seat.label, holder: ticket.user.name, event: ticket.event.title };
+  const base = { code, seat: ticket.seat.label, holder: ticket.user.name, event: ticket.event.title, timeZone: ticket.event.venue.timezone };
   if (claimed.count === 0) {
     const current = await find();
     return { result: 'ALREADY_CHECKED_IN', ...base, checkedInAt: current?.checkedInAt ?? now };

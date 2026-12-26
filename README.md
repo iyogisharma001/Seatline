@@ -49,7 +49,7 @@ Payments use a simulated gateway, and no money moves. Tick "Simulate a declined 
 ## What it does
 
 - **Buyers:** search and filter events, a seat map that refreshes every 4 seconds, timed holds (8 minutes by default), checkout with retry after a decline, QR tickets and order history.
-- **Organisers:** revenue and occupancy dashboard, event creation with generated seating and two price tiers, publish or cancel an event, and door check-in by typed code or USB/Bluetooth scanner.
+- **Organisers:** revenue and occupancy dashboard, event creation with generated seating and two price tiers, start times on the venue's own clock, publish or cancel an event, and door check-in by typed code or USB/Bluetooth scanner.
 
 ## How the booking engine works
 

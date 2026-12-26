@@ -1,9 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { dateParts } from '@/lib/format';
 
 type Result =
-  | { result: 'OK' | 'ALREADY_CHECKED_IN'; code: string; seat: string; holder: string; event: string; checkedInAt: string }
+  | { result: 'OK' | 'ALREADY_CHECKED_IN'; code: string; seat: string; holder: string; event: string; checkedInAt: string; timeZone: string }
   | { result: 'INVALID' | 'WRONG_EVENT' | 'EVENT_CANCELLED'; code: string; event?: string };
 
 const tone: Record<Result['result'], string> = {
@@ -17,7 +18,10 @@ const tone: Record<Result['result'], string> = {
 function headline(r: Result) {
   switch (r.result) {
     case 'OK': return 'Admit';
-    case 'ALREADY_CHECKED_IN': return `Already used at ${new Date(r.checkedInAt).toLocaleTimeString()}`;
+    case 'ALREADY_CHECKED_IN': {
+      const { time, zone } = dateParts(r.checkedInAt, r.timeZone);
+      return `Already used at ${time} ${zone}`;
+    }
     case 'INVALID': return 'Not a valid ticket';
     case 'WRONG_EVENT': return `Ticket is for ${r.event}`;
     case 'EVENT_CANCELLED': return 'Event cancelled';

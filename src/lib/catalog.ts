@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Category, Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { buildSeats, slugify } from './seating';
-import { notFound } from './errors';
+import { badRequest, notFound } from './errors';
+import { fromLocalTime, LOCAL_TIME } from './timezone';
 
 export const CATEGORIES = ['CONCERT', 'COMEDY', 'THEATRE', 'SPORTS', 'CONFERENCE'] as const;
 
@@ -44,13 +45,19 @@ export async function getEventBySlug(slug: string) {
   return event;
 }
 
+const START_TIME_HELP = 'must be a local time like 2027-12-24T20:00, or a timestamp with an offset';
+
 export const createEventSchema = z.object({
   title: z.string().trim().min(3).max(80),
   subtitle: z.string().trim().max(120).default(''),
   description: z.string().trim().min(10).max(2000),
   category: z.enum(CATEGORIES),
   venueId: z.string().min(1),
-  startsAt: z.coerce.date().refine((d) => d.getTime() > Date.now(), 'must be in the future'),
+  /** Either a wall-clock time at the venue, or an exact instant with its offset. */
+  startsAt: z.union(
+    [z.string().regex(LOCAL_TIME, START_TIME_HELP), z.iso.datetime({ offset: true }).transform((s) => new Date(s)), z.date()],
+    START_TIME_HELP,
+  ),
   standardPriceCents: z.coerce.number().int().min(100).max(1_000_000),
   premiumPriceCents: z.coerce.number().int().min(100).max(1_000_000),
   premiumRows: z.coerce.number().int().min(0).max(26).default(2),
@@ -64,6 +71,9 @@ export type CreateEventInput = z.infer<typeof createEventSchema>;
 export async function createEvent(input: CreateEventInput) {
   const venue = await prisma.venue.findUnique({ where: { id: input.venueId } });
   if (!venue) throw notFound('Venue');
+  const startsAt = typeof input.startsAt === 'string' ? fromLocalTime(input.startsAt, venue.timezone) : input.startsAt;
+  if (!startsAt) throw badRequest('startsAt: that time does not exist at the venue', 'VALIDATION_ERROR');
+  if (startsAt.getTime() <= Date.now()) throw badRequest('startsAt: must be in the future', 'VALIDATION_ERROR');
   const slug = `${slugify(input.title)}-${randomBytes(2).toString('hex')}`;
   const seats = buildSeats({
     rows: venue.rows,
@@ -73,7 +83,7 @@ export async function createEvent(input: CreateEventInput) {
     premiumPriceCents: input.premiumPriceCents,
   });
   return prisma.$transaction(async (tx) => {
-    const event = await tx.event.create({ data: { ...input, slug } });
+    const event = await tx.event.create({ data: { ...input, startsAt, slug } });
     await tx.eventSeat.createMany({ data: seats.map((s) => ({ ...s, eventId: event.id })) });
     await tx.activity.create({ data: { type: 'event.created', message: `Created "${event.title}"`, eventId: event.id } });
     return event;
