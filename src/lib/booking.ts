@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Prisma, type Order, type Payment, type SeatStatus } from '@prisma/client';
+import { Prisma, type EventStatus, type Order, type Payment, type SeatStatus } from '@prisma/client';
 import { prisma } from './db';
 import { config } from './config';
 import { AppError, badRequest, conflict, notFound } from './errors';
@@ -179,6 +179,29 @@ async function lockOrder(tx: Tx, orderId: string) {
   return rows[0] ?? null;
 }
 
+/**
+ * Reads the event's status and keeps it from changing until this transaction ends.
+ * Lock order is always order, then event, then seats. FOR SHARE lets payments for
+ * one event run side by side, and does not block the foreign-key check createHold
+ * makes after locking seats. Only a status change has to wait.
+ */
+async function lockEventStatus(tx: Tx, eventId: string): Promise<EventStatus> {
+  const [event] = await tx.$queryRaw<{ status: EventStatus }[]>`SELECT status FROM "Event" WHERE id = ${eventId} FOR SHARE`;
+  return event.status;
+}
+
+/**
+ * Publishes, unpublishes or cancels an event. It waits for payments that are being
+ * recorded at that moment; any that finish later see the new status.
+ */
+export async function setEventStatus(eventId: string, status: EventStatus) {
+  return prisma.$transaction(async (tx) => {
+    const event = await tx.event.update({ where: { id: eventId }, data: { status } });
+    await log(tx, 'event.status', `"${event.title}" is now ${status.replace('_', ' ').toLowerCase()}`, { eventId });
+    return event;
+  }, TX_OPTIONS);
+}
+
 /** Buyer gives up a hold: seats go straight back on sale. */
 export async function cancelOrder(userId: string, orderId: string): Promise<void> {
   const { eventId, seatIds } = await prisma.$transaction(async (tx) => {
@@ -256,6 +279,12 @@ export async function payOrder(
       if (order.expiresAt <= new Date()) {
         throw conflict('HOLD_EXPIRED', 'Your hold expired before payment. Please pick your seats again.');
       }
+      const eventStatus = await lockEventStatus(tx, order.eventId);
+      if (eventStatus !== 'ON_SALE') {
+        throw conflict('NOT_ON_SALE', eventStatus === 'CANCELLED'
+          ? 'This event has been cancelled. Nothing was charged.'
+          : 'Tickets for this event are not on sale right now. Nothing was charged.');
+      }
       const inFlight = await tx.payment.findFirst({ where: { orderId, status: 'PROCESSING' }, select: { id: true } });
       if (inFlight) throw conflict('PAYMENT_IN_PROGRESS', 'A payment for this order is already processing.');
       return tx.payment.create({
@@ -282,7 +311,7 @@ export async function payOrder(
 
 /**
  * Applies a gateway result exactly once. A success that arrives after the hold
- * expired (or for an already-paid order) is recorded as REFUNDED, never booked.
+ * expired or the event was cancelled (or for an already-paid order) is recorded as REFUNDED, never booked.
  */
 export async function finalizePayment(paymentId: string, result: ChargeResult): Promise<PayResult> {
   const releasedLocks: { eventId: string; seatIds: string[]; orderId: string }[] = [];
@@ -308,13 +337,13 @@ export async function finalizePayment(paymentId: string, result: ChargeResult): 
     }
 
     const now = new Date();
-    const refund = async (reason: string) => {
+    const refund = async (reason: string, closeAs: 'EXPIRED' | 'CANCELLED' = 'EXPIRED') => {
       await tx.payment.update({
         where: { id: paymentId },
         data: { status: 'REFUNDED', providerRef: result.providerRef, failureReason: reason },
       });
       if (order.status === 'PENDING') {
-        await tx.order.update({ where: { id: order.id }, data: { status: 'EXPIRED' } });
+        await tx.order.update({ where: { id: order.id }, data: { status: closeAs } });
         const seatIds = await releaseOrderSeats(tx, order.id);
         releasedLocks.push({ eventId: order.eventId, seatIds, orderId: order.id });
       }
@@ -323,6 +352,9 @@ export async function finalizePayment(paymentId: string, result: ChargeResult): 
     };
 
     if (order.status === 'PAID') return refund('Duplicate payment for an order that was already paid');
+    if ((await lockEventStatus(tx, order.eventId)) === 'CANCELLED') {
+      return refund('The event was cancelled before the payment completed', 'CANCELLED');
+    }
     if (order.status !== 'PENDING' || order.expiresAt <= now) return refund('Hold expired before the payment completed');
 
     const seats = await tx.eventSeat.findMany({ where: { orderId: order.id, status: 'HELD' }, select: { id: true } });

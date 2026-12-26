@@ -74,6 +74,7 @@ sequenceDiagram
 - **Redis is an optional fast path.** It turns away most losing requests before they queue on a row lock. If Redis is down, booking continues on PostgreSQL alone.
 - **One charge per order.** The order row is locked while a payment attempt is recorded. Repeating an `Idempotency-Key` returns the original payment.
 - **Late or repeated gateway results are safe.** A success that arrives after the hold expired is marked refunded and never booked. A repeated result is applied once.
+- **Cancelling an event wins cleanly.** No payment can start afterwards, and one already processing is refunded with no ticket issued.
 - **Holds expire without a scheduler.** Every read and write treats an expired hold as free.
 - **Check-in is a conditional update**, so racing scanners admit a ticket once.
 
@@ -158,6 +159,6 @@ scripts/           Vercel build, on-sale benchmark
 ## Limits
 
 - The payment gateway and refunds are simulated. A real one needs signed webhooks, reconciliation and a job that sends refunds.
-- Cancelling an event stops sales and check-in, but does not refund buyers.
+- Cancelling an event stops sales and check-in, and refunds payments still processing, but does not refund tickets already paid for.
 - There is no email verification, password reset or ticket email yet.
 - Per-address rate limits rely on a reverse proxy adding the client address. Login is also limited per account, which does not.

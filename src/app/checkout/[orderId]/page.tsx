@@ -18,13 +18,16 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
     include: {
       event: { include: { venue: true } },
       seats: { select: { label: true, tier: true, priceCents: true } },
-      payments: { where: { status: 'FAILED' }, orderBy: { createdAt: 'desc' }, take: 3 },
+      payments: { where: { status: { in: ['FAILED', 'REFUNDED'] } }, orderBy: { createdAt: 'desc' } },
     },
   });
   if (!order || order.userId !== user.id) notFound();
   if (order.status === 'PAID') redirect(`/orders/${order.id}`);
 
-  const closed = order.status !== 'PENDING';
+  const eventCancelled = order.event.status === 'CANCELLED';
+  const closed = order.status !== 'PENDING' || eventCancelled;
+  const declined = order.payments.filter((p) => p.status === 'FAILED').length;
+  const charge = order.payments.some((p) => p.status === 'REFUNDED') ? 'Your payment was refunded.' : 'Nothing was charged.';
   const seats = [...order.seats].sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 
   return (
@@ -50,15 +53,19 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
             <div className="flex justify-between text-muted"><dt>Booking fees</dt><dd>{money(order.feeCents)}</dd></div>
             <div className="flex items-baseline justify-between font-semibold"><dt>Total</dt><dd className="display text-2xl">{money(order.totalCents)}</dd></div>
           </dl>
-          {order.payments.length > 0 && !closed && (
-            <p className="mt-4 text-sm text-muted">{order.payments.length} declined attempt{order.payments.length > 1 ? 's' : ''}. Your seats are still held, so you can try again.</p>
+          {declined > 0 && !closed && (
+            <p className="mt-4 text-sm text-muted">{declined} declined attempt{declined > 1 ? 's' : ''}. Your seats are still held, so you can try again.</p>
           )}
         </section>
 
         {closed ? (
           <div className="card space-y-4 p-6">
-            <p className="notice-bad">This hold is {order.status.toLowerCase()} and its seats were released.</p>
-            <Link href={`/events/${order.event.slug}`} className="btn-primary w-full">Pick seats again</Link>
+            <p className="notice-bad">
+              {eventCancelled ? 'This event has been cancelled.' : `This hold is ${order.status.toLowerCase()} and its seats were released.`} {charge}
+            </p>
+            {eventCancelled
+              ? <Link href="/" className="btn-primary w-full">Find another event</Link>
+              : <Link href={`/events/${order.event.slug}`} className="btn-primary w-full">Pick seats again</Link>}
           </div>
         ) : (
           <CheckoutPanel

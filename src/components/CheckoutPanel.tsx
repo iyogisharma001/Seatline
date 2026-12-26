@@ -47,7 +47,7 @@ export function CheckoutPanel({ orderId, expiresAt, totalLabel, holdMs, eventSlu
       }
       attemptKey.current = null; // this attempt is finished; a retry is a new intent
       setError(data.payment?.failureReason ?? data.error?.message ?? 'Payment failed.');
-      if (data.payment?.status === 'REFUNDED' || data.error?.code === 'HOLD_EXPIRED' || data.error?.code === 'ORDER_CLOSED') router.refresh();
+      if (data.payment?.status === 'REFUNDED' || ['HOLD_EXPIRED', 'ORDER_CLOSED', 'NOT_ON_SALE'].includes(data.error?.code)) router.refresh();
     } catch {
       setError('Network problem. Your card was not charged twice. Press Pay again to retry safely.');
     } finally {

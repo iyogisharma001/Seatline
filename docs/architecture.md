@@ -53,6 +53,8 @@ Each `Venue` has an IANA `timezone` (default `Asia/Kolkata`). `Event.startsAt` i
 | Gateway approves, hold alive | Seats `BOOKED`, tickets issued, order `PAID` |
 | Gateway declines | Payment `FAILED`; the hold stays so the buyer can retry until it expires |
 | Gateway approves after hold expired | Payment `REFUNDED`; order `EXPIRED`; seats released |
+| Event not on sale when the buyer presses Pay | Refused with `NOT_ON_SALE`; no payment is recorded |
+| Event cancelled while the payment is processing | Payment `REFUNDED`; order `CANCELLED`; seats released; no tickets |
 | The same gateway result delivered again | No change; the first result stands |
 | Two attempts to pay one order at once | One charge; the other gets `PAYMENT_IN_PROGRESS` or `ALREADY_PAID` |
 | Same Idempotency-Key sent again | Original payment returned (`Idempotent-Replayed: true`) |
@@ -66,6 +68,12 @@ Each `Venue` has an IANA `timezone` (default `Asia/Kolkata`). `Event.startsAt` i
 5. If step 4 fails, the buyer keeps their earlier hold, and only the Redis keys this order owns are released.
 
 Redis cuts contention: in a hot on-sale moment, most losers are rejected by one Lua script instead of queueing on row locks. `npm run bench` measures the difference. PostgreSQL remains the single source of truth, which is why the engine degrades to Postgres-only when Redis is unavailable.
+
+## Payments and cancellation
+
+Recording a payment attempt and applying its result each lock the order, then the event, then the seats. The event row is locked `FOR SHARE`, so payments for one event do not wait for each other, and holds are not blocked either: inserting an order only needs a `KEY SHARE` lock on the event. A status change updates the event row, so it waits for payments being recorded at that moment, and every later one sees the new status. Once a cancellation returns, no ticket can be issued and no charge can start for that event.
+
+Tickets paid for before the cancellation stay in place. Refunding them is not automated.
 
 ## Scaling notes
 

@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/db';
-import { cancelOrder, checkInTicket, createHold, expireStaleOrders, finalizePayment, getSeatMap, payOrder } from '@/lib/booking';
+import { cancelOrder, checkInTicket, createHold, expireStaleOrders, finalizePayment, getSeatMap, payOrder, setEventStatus } from '@/lib/booking';
 import { createEvent } from '@/lib/catalog';
 import { AppError } from '@/lib/errors';
 
@@ -28,8 +28,8 @@ async function makeUser(name = 'Buyer') {
   return prisma.user.create({ data: { email: `u${n}-${Date.now()}@test.local`, name: `${name} ${n}`, passwordHash: 'x' } });
 }
 
-async function makeEvent() {
-  const venue = await prisma.venue.create({ data: { name: 'Test Hall', city: 'Testville', address: '1 Test St', rows: 3, seatsPerRow: 4 } });
+async function makeEvent(rows = 3) {
+  const venue = await prisma.venue.create({ data: { name: 'Test Hall', city: 'Testville', address: '1 Test St', rows, seatsPerRow: 4 } });
   return createEvent({
     title: `Test Show ${++n} ${Date.now()}`, subtitle: '', description: 'A show for the test suite.', category: 'CONCERT', venueId: venue.id,
     startsAt: new Date(Date.now() + 7 * 86_400_000), standardPriceCents: 2000, premiumPriceCents: 5000,
@@ -275,6 +275,87 @@ describe.each(modes)('booking engine ($name)', ({ redisUrl: url }) => {
     const user = await makeUser();
     await prisma.event.update({ where: { id: event.id }, data: { status: 'CANCELLED' } });
     await expectAppError(createHold(user.id, event.id, await seatIds(event.id, ['A1'])), 'NOT_ON_SALE');
+  });
+
+  it.each(['CANCELLED', 'DRAFT'] as const)('refuses to charge a hold once the event is %s', async (status) => {
+    const user = await makeUser();
+    const order = await createHold(user.id, event.id, await seatIds(event.id, ['A1']));
+    await setEventStatus(event.id, status);
+    await expectAppError(payOrder(user.id, order.id, `closed-${order.id}`), 'NOT_ON_SALE');
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(0);
+  });
+
+  it('refunds a payment that was processing when the event was cancelled', async () => {
+    const [user, other] = await Promise.all([makeUser(), makeUser()]);
+    const ids = await seatIds(event.id, ['A1', 'A2']);
+    const order = await createHold(user.id, event.id, ids);
+    const payment = await prisma.payment.create({
+      data: { orderId: order.id, idempotencyKey: `cancelled-${order.id}`, status: 'PROCESSING', amountCents: order.totalCents },
+    });
+    await setEventStatus(event.id, 'CANCELLED');
+
+    const result = await finalizePayment(payment.id, { ok: true, providerRef: 'mock_cancelled' });
+    expect(result.payment).toMatchObject({ status: 'REFUNDED', failureReason: 'The event was cancelled before the payment completed' });
+    expect(result.order.status).toBe('CANCELLED');
+    expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(0);
+    expect((await getSeatMap(event.id)).filter((s) => ids.includes(s.id)).map((s) => s.status)).toEqual(['AVAILABLE', 'AVAILABLE']);
+
+    // The seats are free in Redis too: if the event goes back on sale, someone else can have them.
+    await setEventStatus(event.id, 'ON_SALE');
+    expect((await createHold(other.id, event.id, ids)).status).toBe('PENDING');
+  });
+
+  it('lets payments for one event run side by side', async () => {
+    const user = await makeUser();
+    const order = await createHold(user.id, event.id, await seatIds(event.id, ['B1']));
+    await prisma.$transaction(async (tx) => {
+      // Another payment is part-way through and holds its lock on the event.
+      await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${event.id} FOR SHARE`;
+      const paid = await Promise.race([
+        payOrder(user.id, order.id, `side-by-side-${order.id}`).then((r) => r.payment.status),
+        new Promise((resolve) => setTimeout(resolve, 3000, 'blocked')),
+      ]);
+      expect(paid).toBe('SUCCEEDED');
+    }, { timeout: 10_000 });
+  });
+
+  it('stays consistent when payments, new holds and a cancellation land together', async () => {
+    for (const delayMs of [0, 10, 25, 50]) {
+      const show = await makeEvent(10);
+      const seats = await prisma.eventSeat.findMany({ where: { eventId: show.id }, orderBy: { id: 'asc' } });
+      const [payers, newcomers] = await Promise.all([15, 15].map((count) => Promise.all(Array.from({ length: count }, () => makeUser()))));
+      const holds = await Promise.all(payers.map((u, i) => createHold(u.id, show.id, [seats[i].id])));
+
+      const cancel = async () => {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await setEventStatus(show.id, 'CANCELLED');
+        return Promise.all([prisma.ticket.count({ where: { eventId: show.id } }), prisma.payment.count({ where: { order: { eventId: show.id } } })]);
+      };
+      const [atCancel, ...results] = await Promise.all([
+        cancel(),
+        ...payers.map((u, i) => payOrder(u.id, holds[i].id, `storm-${holds[i].id}`).catch((e: unknown) => e)),
+        // Half of the new holds want free seats, half want seats that are being paid for.
+        ...newcomers.map((u, i) => createHold(u.id, show.id, [seats[i % 2 ? i : 20 + i].id]).catch((e: unknown) => e)),
+      ]);
+
+      // Only expected refusals: a deadlock or timeout would surface here as a database error.
+      const errors = results.filter((r) => r instanceof Error);
+      expect(errors.filter((e) => !(e instanceof AppError && ['NOT_ON_SALE', 'SEATS_UNAVAILABLE'].includes(e.code)))).toEqual([]);
+
+      // Nothing is booked, and no charge starts, after the cancellation has gone through.
+      expect(await prisma.ticket.count({ where: { eventId: show.id } })).toBe(atCancel[0]);
+      expect(await prisma.payment.count({ where: { order: { eventId: show.id } } })).toBe(atCancel[1]);
+
+      const orders = await prisma.order.findMany({ where: { id: { in: holds.map((h) => h.id) } }, include: { payments: true, tickets: true, seats: true } });
+      for (const o of orders) {
+        const outcome = [o.status, o.payments.map((p) => p.status).join(), o.tickets.length, o.seats.map((s) => s.status).join()];
+        expect([
+          ['PAID', 'SUCCEEDED', 1, 'BOOKED'],
+          ['CANCELLED', 'REFUNDED', 0, ''],
+          ['PENDING', '', 0, 'HELD'], // payment refused; the hold runs out by itself
+        ]).toContainEqual(outcome);
+      }
+    }
   });
 });
 
