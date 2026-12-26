@@ -4,11 +4,11 @@ export function money(cents: number): string {
 
 export function eventDate(date: Date | string): string {
   return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
   }).format(new Date(date));
 }
 
-/** The parts of a date as a poster sets them: 30 / December / Wednesday / 8:00 PM. */
+/** The parts of a date as a poster sets them: 30 / December / 2026 / Wednesday / 8:00 PM. */
 export function dateParts(date: Date | string) {
   const d = new Date(date);
   const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', options).format(d);
@@ -16,6 +16,7 @@ export function dateParts(date: Date | string) {
     day: String(d.getDate()),
     month: part({ month: 'long' }),
     monthShort: part({ month: 'short' }),
+    year: part({ year: 'numeric' }),
     weekday: part({ weekday: 'long' }),
     weekdayShort: part({ weekday: 'short' }),
     time: part({ hour: 'numeric', minute: '2-digit' }),
