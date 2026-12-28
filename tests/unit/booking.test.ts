@@ -60,7 +60,7 @@ describe.each(modes)('booking engine ($name)', ({ redisUrl: url }) => {
     expect(order.status).toBe('PENDING');
     expect(order.seatLabels).toEqual(['A1', 'B2']);
     expect(order.subtotalCents).toBe(5000 + 2000);
-    expect(order.feeCents).toBe(300);
+    expect(order.feeCents).toBe(6000);
     expect(order.locking).toBe(url ? 'redis+postgres' : 'postgres');
     const map = await getSeatMap(event.id, user.id);
     expect(map.filter((s) => s.status === 'MINE').map((s) => s.label)).toEqual(['A1', 'B2']);

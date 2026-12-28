@@ -1,8 +1,20 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/db';
 import { createEvent, createEventSchema } from '@/lib/catalog';
-import { dateParts, eventDate } from '@/lib/format';
+import { dateParts, eventDate, MAX_PRICE_PAISE, money } from '@/lib/format';
 import { daysAheadAt, fromLocalTime, toLocalTime } from '@/lib/timezone';
+
+it('shows paise as rupees, with Indian commas and paise only when there are some', () => {
+  expect([0, 3000, 199900, 6150, 12345678].map(money)).toEqual(['₹0', '₹30', '₹1,999', '₹61.50', '₹1,23,456.78']);
+});
+
+it('accepts seat prices from ₹1 to ₹1,00,000', () => {
+  const { standardPriceCents: price } = createEventSchema.shape;
+  expect(price.parse(100)).toBe(100);
+  expect(price.parse(MAX_PRICE_PAISE)).toBe(10_000_000);
+  expect(() => price.parse(99)).toThrow('must be at least ₹1');
+  expect(() => price.parse(MAX_PRICE_PAISE + 1)).toThrow('must be at most ₹1,00,000');
+});
 
 const EIGHT_PM_IST = new Date('2027-12-24T14:30:00Z');
 

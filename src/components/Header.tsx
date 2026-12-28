@@ -5,6 +5,8 @@ import { LogoutButton } from './LogoutButton';
 export async function Header() {
   const user = await getCurrentUser();
   const admin = user?.role === 'ADMIN';
+  // The default admin account is also called "Admin", which would repeat the link beside it.
+  const nameRepeatsLink = admin && user.name.trim().toLowerCase() === 'admin';
   const item = 'py-2.5 whitespace-nowrap hover:underline';
   return (
     <header className="on-ink sticky top-0 z-30 bg-ink text-canvas">
@@ -17,7 +19,7 @@ export async function Header() {
           {admin && <Link href="/admin" className={item}>Admin</Link>}
           {user ? (
             <>
-              <span className="max-w-40 truncate text-line max-md:hidden">{user.name}</span>
+              {!nameRepeatsLink && <span className="max-w-40 truncate text-line max-md:hidden">{user.name}</span>}
               <LogoutButton />
             </>
           ) : (

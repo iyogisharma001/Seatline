@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SeatView } from '@/lib/booking';
+import { money } from '@/lib/format';
 import { clearPicks, loadPicks, savePicks } from '@/lib/saved-picks';
-
-const money = (cents: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
 /** The most seats a phone can show side by side at a size that is easy to tap. */
 const SEATS_PER_BLOCK = 10;
@@ -22,13 +20,15 @@ type Props = {
   slug: string;
   initialSeats: SeatView[];
   maxPerOrder: number;
+  /** The event's own prices. Sold seats keep what their buyer paid, so they cannot supply the key. */
+  prices: Record<SeatView['tier'], number>;
   feeCents: number;
   holdMinutes: number;
   signedIn: boolean;
   onSale: boolean;
 };
 
-export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents, holdMinutes, signedIn, onSale }: Props) {
+export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, prices, feeCents, holdMinutes, signedIn, onSale }: Props) {
   const router = useRouter();
   const [seats, setSeats] = useState(initialSeats);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSeats.filter((s) => s.status === 'MINE').map((s) => s.id)));
@@ -104,7 +104,7 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
   const chosen = seats.filter((s) => selected.has(s.id));
   const subtotal = chosen.reduce((sum, s) => sum + s.priceCents, 0);
   const fees = chosen.length * feeCents;
-  const prices = [...new Set(seats.map((s) => `${s.tier}:${s.priceCents}`))].map((k) => k.split(':'));
+  const tiers = [...new Set(seats.map((s) => s.tier))];
 
   function toggle(seat: SeatView) {
     setError(null);
@@ -208,8 +208,8 @@ export function SeatPicker({ eventId, slug, initialSeats, maxPerOrder, feeCents,
             ))}
           </div>
           <ul className="mt-4 mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm sm:mx-7 xl:mb-0" aria-label="Key">
-            {prices.map(([tier, cents]) => (
-              <Key key={tier} swatch={tier === 'PREMIUM' ? 'bg-accent-2' : 'bg-accent'}>{tier === 'PREMIUM' ? 'Premium' : 'Standard'} {money(Number(cents))}</Key>
+            {tiers.map((tier) => (
+              <Key key={tier} swatch={tier === 'PREMIUM' ? 'bg-accent-2' : 'bg-accent'}>{tier === 'PREMIUM' ? 'Premium' : 'Standard'} {money(prices[tier])}</Key>
             ))}
             <Key swatch="bg-ink">Your pick</Key>
             <Key swatch="seat-held">On hold</Key>

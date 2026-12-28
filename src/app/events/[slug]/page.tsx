@@ -67,6 +67,7 @@ export default async function EventPage({ params }: Params) {
         slug={event.slug}
         initialSeats={seats}
         maxPerOrder={event.maxPerOrder}
+        prices={{ STANDARD: event.standardPriceCents, PREMIUM: event.premiumPriceCents }}
         feeCents={config.bookingFeeCents}
         holdMinutes={config.holdMinutes}
         signedIn={!!user}

@@ -75,7 +75,7 @@ export function CheckInConsole({ events }: { events: { id: string; label: string
             aria-label="Ticket code"
             className="input font-mono tracking-widest"
           />
-          <button className="btn-primary" disabled={busy}>Check in</button>
+          <button className="btn-primary shrink-0 whitespace-nowrap" disabled={busy}>Check in</button>
         </div>
       </form>
 

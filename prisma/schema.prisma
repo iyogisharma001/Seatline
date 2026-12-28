@@ -101,6 +101,7 @@ model Event {
   venue             Venue       @relation(fields: [venueId], references: [id])
   /// Hue (0-359) used to draw the event's generated poster art.
   hue               Int         @default(260)
+  /// Every "Cents" column in this schema holds paise: 100 is ₹1.
   standardPriceCents Int
   premiumPriceCents  Int
   /// The first N rows of the venue are sold at the premium price.
