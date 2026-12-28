@@ -1,7 +1,13 @@
 import { zoneLabel } from './timezone';
 
-export function money(cents: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+/** The highest price one seat can have: ₹1,00,000. */
+export const MAX_PRICE_PAISE = 10_000_000;
+
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', trailingZeroDisplay: 'stripIfInteger' });
+
+/** Amounts are stored in paise: 199900 is ₹1,999 and 6150 is ₹61.50. */
+export function money(paise: number): string {
+  return rupees.format(paise / 100);
 }
 
 /** A date on the venue's clock, whatever zone the server runs in. */

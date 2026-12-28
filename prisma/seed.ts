@@ -7,11 +7,13 @@
  *
  * With --demo (used by the Vercel build) it adds whichever of the six events are
  * missing, months ahead and with no buyer login, and keeps their dates ahead.
+ * It also moves seats that can still be bought from the old dollar prices to rupees.
  * It never changes orders, tickets, buyers or events made in the admin console.
  */
 import { randomUUID } from 'node:crypto';
 import { PrismaClient, type Category } from '@prisma/client';
 import { syncAdminAccount } from '../src/lib/admin-account';
+import { config } from '../src/lib/config';
 import { hashPassword } from '../src/lib/auth-hash';
 import { buildSeats, slugify } from '../src/lib/seating';
 import { ticketCode } from '../src/lib/ticket-code';
@@ -41,39 +43,41 @@ type EventSpec = {
   daysAhead: number; demoDaysAhead: number; hour: number;
   /** Moves the date on to this day of the week: 0 is Sunday, 6 is Saturday. */
   weekday?: number;
-  standard: number; premium: number; premiumRows: number; hue: number; soldShare: number;
+  /** Prices in paise, and the dollar-era amounts (in cents) they replace on the live site. */
+  standard: number; premium: number; old: { standard: number; premium: number };
+  premiumRows: number; hue: number; soldShare: number;
 };
 
 const EVENTS: EventSpec[] = [
   {
     title: 'Midnight Frequencies', subtitle: 'Live electronic set with full light show', category: 'CONCERT', venue: 'hall',
     description: 'A two-hour live electronic performance built around analogue synths, a string quartet and a reactive light rig. Doors open 60 minutes before the show.',
-    daysAhead: 6, demoDaysAhead: 365, hour: 20, standard: 2500, premium: 6000, premiumRows: 2, hue: 265, soldShare: 0.35,
+    daysAhead: 6, demoDaysAhead: 365, hour: 20, standard: 79900, premium: 199900, old: { standard: 2500, premium: 6000 }, premiumRows: 2, hue: 265, soldShare: 0.35,
   },
   {
     title: 'Stand-Up Saturdays', subtitle: 'Five comics, one mic, zero filter', category: 'COMEDY', venue: 'club',
     description: 'A rotating line-up of touring and local comedians. Expect crowd work, new material and at least one bit that should not have worked but did. 18+.',
-    daysAhead: 3, demoDaysAhead: 215, hour: 21, weekday: 6, standard: 1200, premium: 2500, premiumRows: 1, hue: 32, soldShare: 0.55,
+    daysAhead: 3, demoDaysAhead: 215, hour: 21, weekday: 6, standard: 49900, premium: 99900, old: { standard: 1200, premium: 2500 }, premiumRows: 1, hue: 32, soldShare: 0.55,
   },
   {
     title: 'The Glass Orchard', subtitle: 'A new play in two acts', category: 'THEATRE', venue: 'hall',
     description: 'Three siblings return to the family orchard the summer it is due to be sold. A funny, sharp drama about inheritance and the stories families tell themselves.',
-    daysAhead: 12, demoDaysAhead: 305, hour: 19, standard: 1800, premium: 4200, premiumRows: 3, hue: 150, soldShare: 0.2,
+    daysAhead: 12, demoDaysAhead: 305, hour: 19, standard: 59900, premium: 149900, old: { standard: 1800, premium: 4200 }, premiumRows: 3, hue: 150, soldShare: 0.2,
   },
   {
     title: 'City Derby Night', subtitle: 'League fixture under the lights', category: 'SPORTS', venue: 'arena',
     description: 'The season’s biggest rivalry. Premium rows sit pitch-side with a complimentary drink. Gates open two hours before kick-off.',
-    daysAhead: 9, demoDaysAhead: 245, hour: 19, standard: 1500, premium: 5500, premiumRows: 2, hue: 205, soldShare: 0.6,
+    daysAhead: 9, demoDaysAhead: 245, hour: 19, standard: 69900, premium: 249900, old: { standard: 1500, premium: 5500 }, premiumRows: 2, hue: 205, soldShare: 0.6,
   },
   {
     title: 'Build Systems Summit', subtitle: 'One day of talks on shipping software', category: 'CONFERENCE', venue: 'arena',
     description: 'Practitioner talks on distributed systems, developer tooling and on-call culture, plus hallway-track time. Lunch included with every ticket.',
-    daysAhead: 20, demoDaysAhead: 335, hour: 9, standard: 4900, premium: 9900, premiumRows: 3, hue: 190, soldShare: 0.15,
+    daysAhead: 20, demoDaysAhead: 335, hour: 9, standard: 249900, premium: 499900, old: { standard: 4900, premium: 9900 }, premiumRows: 3, hue: 190, soldShare: 0.15,
   },
   {
     title: 'Jazz After Dark', subtitle: 'Late-night quartet session', category: 'CONCERT', venue: 'club',
     description: 'An intimate late set of standards and originals. Small room, big sound. Table service runs throughout.',
-    daysAhead: 15, demoDaysAhead: 275, hour: 22, standard: 1600, premium: 3200, premiumRows: 2, hue: 340, soldShare: 0.4,
+    daysAhead: 15, demoDaysAhead: 275, hour: 22, standard: 79900, premium: 149900, old: { standard: 1600, premium: 3200 }, premiumRows: 2, hue: 340, soldShare: 0.4,
   },
 ];
 
@@ -81,8 +85,10 @@ async function main() {
   const admin = await syncAdminAccount(prisma, process.env);
   console.log(admin ? 'Admin account is up to date.' : 'No admin account: set ADMIN_EMAIL and ADMIN_PASSWORD to create one.');
 
-  if (demo) await refreshDemoDates();
-  else if ((await prisma.event.count()) > 0) {
+  if (demo) {
+    await refreshDemoDates();
+    await repriceDemoEvents();
+  } else if ((await prisma.event.count()) > 0) {
     console.log('Seed skipped: events already exist.');
     return;
   }
@@ -131,6 +137,45 @@ async function refreshDemoDates() {
   console.log(`Moved ${onSale.length} demo event(s) further ahead.`);
 }
 
+/**
+ * Moves demo events from the old dollar prices to rupees, all or nothing. An amount
+ * changes only while it is still exactly the old one, so running again does nothing.
+ * Sold seats and live holds keep the price their buyer was shown. An expired hold can
+ * be sold again (see createHold), so it counts as unsold. A live hold that is later
+ * released still has the old price, and the next run picks it up.
+ */
+async function repriceDemoEvents() {
+  const changed = await prisma.$transaction(async (tx) => {
+    let events = 0;
+    let seats = 0;
+    for (const spec of EVENTS) {
+      const slug = slugify(spec.title);
+      // The event goes first: payments also lock the event before its seats.
+      const standard = await tx.event.updateMany({ where: { slug, standardPriceCents: spec.old.standard }, data: { standardPriceCents: spec.standard } });
+      const premium = await tx.event.updateMany({ where: { slug, premiumPriceCents: spec.old.premium }, data: { premiumPriceCents: spec.premium } });
+      if (standard.count || premium.count) events += 1;
+
+      const event = await tx.event.findUnique({ where: { slug }, select: { id: true, standardPriceCents: true, premiumPriceCents: true } });
+      if (!event) continue;
+      const tiers = [
+        { tier: 'STANDARD' as const, from: spec.old.standard, to: spec.standard, now: event.standardPriceCents },
+        { tier: 'PREMIUM' as const, from: spec.old.premium, to: spec.premium, now: event.premiumPriceCents },
+      ];
+      for (const { tier, from, to, now } of tiers) {
+        if (now !== to) continue; // someone set a price of their own
+        // One UPDATE that checks and changes each seat together, so a seat being held right now cannot slip through.
+        const updated = await tx.eventSeat.updateMany({
+          where: { eventId: event.id, tier, priceCents: from, OR: [{ status: 'AVAILABLE' }, { status: 'HELD', heldUntil: { lte: new Date() } }] },
+          data: { priceCents: to },
+        });
+        seats += updated.count;
+      }
+    }
+    return { events, seats };
+  }, { maxWait: 20_000, timeout: 60_000 });
+  if (changed.events || changed.seats) console.log(`Moved ${changed.events} demo event(s) and ${changed.seats} unsold seat(s) to rupee prices.`);
+}
+
 /** Creates one event with its seats and some sales, all or nothing. Returns false if it already exists. */
 async function createDemoEvent(spec: EventSpec, crowdId: string, fanId?: string, adminId?: string): Promise<boolean> {
   const slug = slugify(spec.title);
@@ -163,7 +208,7 @@ async function createDemoEvent(spec: EventSpec, crowdId: string, fanId?: string,
       const forFan = i === 0 && fanId !== undefined && FAN_EVENTS.has(slug);
       const group = toSell.slice(i, i + (forFan ? 2 : 4));
       const subtotalCents = group.reduce((sum, seat) => sum + seat.priceCents, 0);
-      const feeCents = 150 * group.length;
+      const feeCents = config.bookingFeeCents * group.length;
       sales.push({ id: randomUUID(), key: `seed-${event.id}-${i}`, userId: forFan ? fanId : crowdId, group, subtotalCents, feeCents, totalCents: subtotalCents + feeCents });
     }
     const orderOf = new Map(sales.flatMap((sale) => sale.group.map((seat) => [seat.id, sale.id])));

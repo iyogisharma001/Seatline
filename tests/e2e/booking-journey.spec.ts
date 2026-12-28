@@ -72,6 +72,10 @@ test('buyer books seats end to end and staff admit the tickets once', async ({ p
   await door.getByLabel('Password').fill(ADMIN_PASSWORD);
   await door.getByRole('button', { name: 'Sign in' }).click();
   await door.waitForURL('**/admin/check-in');
+  // The account is called Admin too, so the name is left out next to the Admin link.
+  await expect(door.getByRole('navigation', { name: 'Main' }).getByText('Admin', { exact: true })).toHaveCount(1);
+  const button = await door.getByRole('button', { name: 'Check in' }).boundingBox();
+  expect(button!.height).toBeLessThan(60); // one line of text
   await door.getByLabel('Ticket code').fill(codes[0]);
   await door.getByRole('button', { name: 'Check in' }).click();
   await expect(door.getByTestId('checkin-result')).toContainText('Admit');
@@ -91,6 +95,30 @@ test('signed-out visitors are sent to sign in before holding seats', async ({ pa
   await page.getByRole('button', { name: 'Hold 1 seat' }).click();
   await page.waitForURL('**/login?next=*');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
+test('prices are in rupees and the seat map total is the checkout total', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('main')).toContainText('₹799');
+  await expect(page.locator('body')).not.toContainText('$');
+
+  await register(page, 'Asha');
+  await expect(page.getByText('₹799 to ₹1,999')).toBeVisible();
+  await expect(page.getByText('plus ₹30 booking fee a seat')).toBeVisible();
+  // One line per tier, even when some sold seats still carry an older price.
+  await expect(page.getByRole('list', { name: 'Key' }).getByRole('listitem')).toHaveText(['Premium ₹1,999', 'Standard ₹799', 'Your pick', 'On hold', 'Sold']);
+
+  await page.locator('button[data-seat][aria-label*="Premium"]:not([disabled])').first().click();
+  await page.locator('button[data-seat][aria-label*="Standard"]:not([disabled])').first().click();
+  await expect(page.getByTestId('total')).toHaveText('₹2,858'); // 1,999 + 799 + 2 × 30
+  await expect(page.locator('body')).not.toContainText('$');
+  await page.getByRole('button', { name: 'Hold 2 seats' }).click();
+  await page.waitForURL('**/checkout/**');
+  await expect(page.locator('dl dd')).toHaveText(['₹2,798', '₹60', '₹2,858']);
+  await expect(page.getByRole('button', { name: 'Pay ₹2,858' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('$');
+  await page.getByRole('button', { name: 'Cancel and release seats' }).click();
+  await page.waitForURL(`**${EVENT}`);
 });
 
 /** Picks free seats by position and returns their labels. */

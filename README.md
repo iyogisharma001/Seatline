@@ -132,7 +132,7 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 | `DATABASE_URL_UNPOOLED` | `DATABASE_URL` | Direct connection used for migrations by the Vercel build |
 | `REDIS_URL` | empty | Turns on the Redis fast path and shared rate limits |
 | `HOLD_MINUTES` | `8` | How long seats stay held during checkout |
-| `BOOKING_FEE_CENTS` | `150` | Fee per ticket |
+| `BOOKING_FEE_CENTS` | `3000` | Fee per ticket, in paise (₹30) |
 | `MOCK_PAYMENT_FAILURE_RATE` | `0` | Chance that the demo gateway declines at random |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | empty | Admin login, applied each time the seed runs. Without them there is no admin |
 | `SEED_DEMO_DATA` | none | `true` seeds demo data when the container starts |

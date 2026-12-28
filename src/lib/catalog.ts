@@ -4,6 +4,7 @@ import type { Category, Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { buildSeats, slugify } from './seating';
 import { badRequest, notFound } from './errors';
+import { MAX_PRICE_PAISE, money } from './format';
 import { fromLocalTime, LOCAL_TIME } from './timezone';
 
 export const CATEGORIES = ['CONCERT', 'COMEDY', 'THEATRE', 'SPORTS', 'CONFERENCE'] as const;
@@ -47,6 +48,11 @@ export async function getEventBySlug(slug: string) {
 
 const START_TIME_HELP = 'must be a local time like 2027-12-24T20:00, or a timestamp with an offset';
 
+/** Paise. The messages are shown to the admin, so they speak in rupees. */
+const price = z.coerce.number().int()
+  .min(100, `must be at least ${money(100)}`)
+  .max(MAX_PRICE_PAISE, `must be at most ${money(MAX_PRICE_PAISE)}`);
+
 export const createEventSchema = z.object({
   title: z.string().trim().min(3).max(80),
   subtitle: z.string().trim().max(120).default(''),
@@ -58,8 +64,8 @@ export const createEventSchema = z.object({
     [z.string().regex(LOCAL_TIME, START_TIME_HELP), z.iso.datetime({ offset: true }).transform((s) => new Date(s)), z.date()],
     START_TIME_HELP,
   ),
-  standardPriceCents: z.coerce.number().int().min(100).max(1_000_000),
-  premiumPriceCents: z.coerce.number().int().min(100).max(1_000_000),
+  standardPriceCents: price,
+  premiumPriceCents: price,
   premiumRows: z.coerce.number().int().min(0).max(26).default(2),
   maxPerOrder: z.coerce.number().int().min(1).max(10).default(8),
   hue: z.coerce.number().int().min(0).max(359).default(260),

@@ -53,6 +53,17 @@ describe('demo seed on a database that is already live', () => {
       include: { seats: true },
     });
     const demo = await event('midnight-frequencies', new Date(`${date}T20:00:00Z`));
+    // Seats in every state the price change has to tell apart.
+    const hold = (ms: number) => ({ status: 'HELD' as const, heldUntil: new Date(Date.now() + ms) });
+    await db.eventSeat.createMany({
+      data: [
+        { row: 'A', number: 3, tier: 'PREMIUM' as const, priceCents: 6000, ...hold(3_600_000) },
+        { row: 'A', number: 4, tier: 'PREMIUM' as const, priceCents: 6000, ...hold(-60_000) },
+        { row: 'A', number: 5, tier: 'PREMIUM' as const, priceCents: 5555 },
+        { row: 'B', number: 1, tier: 'STANDARD' as const, priceCents: 2500 },
+        { row: 'B', number: 2, tier: 'STANDARD' as const, priceCents: 6000 },
+      ].map((s) => ({ ...s, label: `${s.row}${s.number}`, eventId: demo.id })),
+    });
     await event('midnight-frequencies-a1b2', new Date(Date.now() + 5 * DAY));
     const buyer = await db.user.create({ data: { email: 'real@buyer.test', name: 'Real Buyer', passwordHash: 'x' } });
     const order = await db.order.create({
@@ -89,12 +100,47 @@ describe('demo seed on a database that is already live', () => {
     expect(eventDate(midnight.startsAt, 'Asia/Kolkata')).toBe(eventDate(old.startsAt, 'UTC').replace('UTC', 'IST'));
 
     const counts = async () => Promise.all([db.venue.count(), db.event.count(), db.eventSeat.count(), db.order.count(), db.payment.count(), db.ticket.count(), db.user.count(), db.activity.count()]);
+    const rows = async () => JSON.stringify([await db.eventSeat.findMany({ orderBy: { id: 'asc' } }), await db.order.findMany({ orderBy: { id: 'asc' } })]);
     const first = await counts();
+    const firstRows = await rows();
     expect(first[0]).toBe(3);
-    seed();
+    expect(seed()).not.toContain('rupee');
     expect(await counts()).toEqual(first);
+    expect(await rows()).toBe(firstRows);
     expect(await demoEvents()).toEqual(events);
     expect(await realData()).toBe(before);
+  });
+
+  it('moves only seats that can still be bought to rupee prices', async () => {
+    const event = await db.event.findUniqueOrThrow({ where: { slug: 'midnight-frequencies' }, include: { seats: true } });
+    expect(event).toMatchObject({ standardPriceCents: 79900, premiumPriceCents: 199900 });
+    expect(Object.fromEntries(event.seats.map((s) => [s.label, s.priceCents]))).toEqual({
+      A1: 6000, // sold
+      A2: 199900, // available
+      A3: 6000, // on hold right now
+      A4: 199900, // hold expired, so it can be bought again
+      A5: 5555, // not the old demo price
+      B1: 79900,
+      B2: 6000, // the old premium price, on a standard seat
+    });
+
+    // Once the live hold is released, the next deploy catches that seat up.
+    await db.eventSeat.updateMany({ where: { eventId: event.id, label: 'A3' }, data: { status: 'AVAILABLE', heldUntil: null } });
+    expect(seed()).toContain('Moved 0 demo event(s) and 1 unsold seat(s)');
+    expect(await db.eventSeat.findFirst({ where: { eventId: event.id, label: 'A3' } })).toMatchObject({ priceCents: 199900 });
+    expect(await realData()).toBe(before);
+  });
+
+  it('keeps every paid order adding up: seats + fee = total = payment', async () => {
+    const orders = await db.order.findMany({ where: { status: 'PAID' }, include: { seats: true, payments: true } });
+    expect(orders.length).toBeGreaterThan(50);
+    for (const o of orders) {
+      expect(o.seats.reduce((sum, s) => sum + s.priceCents, 0)).toBe(o.subtotalCents);
+      expect(o.subtotalCents + o.feeCents).toBe(o.totalCents);
+      expect(o.payments.map((p) => p.amountCents)).toEqual([o.totalCents]);
+    }
+    expect(orders.find((o) => o.totalCents === 6150)).toBeDefined(); // the order from before the change
+    expect(orders.filter((o) => o.feeCents === 3000 * o.seats.length)).toHaveLength(orders.length - 1);
   });
 
   it('sells whole orders: every booked seat has one ticket and one paid order', async () => {
