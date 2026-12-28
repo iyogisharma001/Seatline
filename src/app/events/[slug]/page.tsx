@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { expireStaleOrders, getSeatMap } from '@/lib/booking';
 import { config } from '@/lib/config';
-import { categoryLabel, money } from '@/lib/format';
+import { categoryLabel, eventSummary, money, priceRange } from '@/lib/format';
 import { Poster } from '@/components/Poster';
 import { SeatPicker } from '@/components/SeatPicker';
 
@@ -15,8 +15,9 @@ type Params = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const event = await prisma.event.findUnique({ where: { slug }, select: { title: true, subtitle: true } });
-  return event ? { title: event.title, description: event.subtitle } : {};
+  const event = await prisma.event.findUnique({ where: { slug }, include: { venue: true } });
+  if (!event || event.status === 'DRAFT') return {}; // a draft's title is not public either
+  return { title: event.title, description: eventSummary(event) };
 }
 
 export default async function EventPage({ params }: Params) {
@@ -48,7 +49,7 @@ export default async function EventPage({ params }: Params) {
         </div>
         <div className="max-md:order-last max-md:mt-5">
           <dt className="text-sm text-muted">Prices</dt>
-          <dd><strong className="font-semibold tabular-nums">{money(event.standardPriceCents)} to {money(event.premiumPriceCents)}</strong><span className="block text-muted">plus {money(config.bookingFeeCents)} booking fee a seat</span></dd>
+          <dd><strong className="font-semibold tabular-nums">{priceRange(event)}</strong><span className="block text-muted">plus {money(config.bookingFeeCents)} booking fee a seat</span></dd>
         </div>
       </dl>
 

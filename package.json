@@ -9,7 +9,7 @@
   "scripts": {
     "postinstall": "prisma generate",
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/check-share-fonts.mjs",
     "vercel-build": "sh scripts/vercel-build.sh",
     "start": "next start",
     "lint": "eslint .",

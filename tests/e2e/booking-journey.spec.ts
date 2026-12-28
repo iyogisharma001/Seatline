@@ -188,7 +188,7 @@ test('picked seats survive sign-in when the browser blocks session storage', asy
 test.describe('from a browser in New York', () => {
   test.use({ timezoneId: 'America/New_York' });
 
-  test('an event entered as 8 PM starts at 8 PM at the venue', async ({ page }) => {
+  test('an event entered as 8 PM starts at 8 PM at the venue', async ({ page, request }) => {
     await page.goto('/login?next=/admin/events/new');
     await page.getByLabel('Email').fill(ADMIN_EMAIL);
     await page.getByLabel('Password').fill(ADMIN_PASSWORD);
@@ -205,6 +205,12 @@ test.describe('from a browser in New York', () => {
     await page.waitForURL('**/events/timezone-check-*');
     await expect(page.getByText('8:00 PM IST')).toBeVisible();
     await expect(page.getByText(`24 Dec ${year}`)).toBeAttached(); // phone layout of the same date
+
+    // It is a draft, so nobody else learns its title, not even from the preview tags or image.
+    const hidden = await request.get(page.url());
+    expect(hidden.status()).toBe(404);
+    expect(await hidden.text()).not.toContain('Timezone check');
+    expect((await request.get(`${page.url()}/opengraph-image`)).status()).toBe(404);
   });
 });
 
@@ -244,4 +250,42 @@ test('anyone can see the organiser view, but nothing private and no controls', a
     request.post('/api/admin/check-in', { data: { code: 'ABCD' } }),
   ]);
   expect(locked.map((r) => r.status())).toEqual([401, 401, 401, 401]);
+});
+
+test.describe('shared links', () => {
+  const pages = [
+    { path: '/', title: 'Seatline · Live event tickets', description: /Pick your exact seat/ },
+    { path: '/organiser', title: 'Organiser view · Seatline', description: /view-only look/ },
+    { path: EVENT, title: 'Midnight Frequencies · Seatline', description: /^₹799 to ₹1,999\. \w{3}, \w{3} \d+, \d{4}, 8:00 PM IST at Lumen Concert Hall, Bengaluru\./ },
+  ];
+  for (const { path, title, description } of pages) {
+    test(`${path} has a title, description and image for previews`, async ({ page, request }) => {
+      // The last one is not on the list of preview bots Next.js knows, so it proves the tags reach everyone.
+      for (const bot of ['LinkedInBot/1.0', 'WhatsApp/2.23', 'TelegramBot (like TwitterBot)', 'SomeNewApp/1.0']) {
+        const html = await (await request.get(path, { headers: { 'user-agent': bot } })).text();
+        const head = html.slice(0, html.indexOf('</head>'));
+        for (const tag of ['og:title', 'og:description', 'og:image', 'twitter:card']) expect(head, `${tag} for ${bot}`).toContain(`"${tag}"`);
+      }
+      await page.goto(path);
+      const meta = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`);
+      await expect(page).toHaveTitle(title);
+      for (const name of ['og:title', 'twitter:title']) await expect(meta(name)).toHaveAttribute('content', title);
+      for (const name of ['description', 'og:description', 'twitter:description']) await expect(meta(name)).toHaveAttribute('content', description);
+      await expect(meta('twitter:card')).toHaveAttribute('content', 'summary_large_image');
+
+      const url = new URL((await meta('og:image').getAttribute('content'))!); // throws unless it is a full address
+      expect(url.pathname).toMatch(path === '/' ? /^\/opengraph-image/ : new RegExp(`^${path}/opengraph-image`));
+      const image = await request.get(url.pathname + url.search);
+      expect(image.headers()['content-type']).toBe('image/png');
+      const png = await image.body();
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    });
+  }
+
+  test('the site has an icon', async ({ page, request }) => {
+    await page.goto('/');
+    const icons = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) => links.map((l) => l.getAttribute('href')!));
+    expect(icons).toHaveLength(3);
+    for (const href of icons) expect((await request.get(href)).headers()['content-type']).toMatch(/^image\//);
+  });
 });

@@ -14,6 +14,9 @@ const anybody = localFont({
 export const metadata: Metadata = {
   title: { default: 'Seatline · Live event tickets', template: '%s · Seatline' },
   description: 'Pick your exact seat, hold it while you check out, and get QR tickets instantly.',
+  // Each page's own title and description are copied into its link preview. The images are the opengraph-image files.
+  openGraph: { type: 'website', siteName: 'Seatline', locale: 'en_IN' },
+  twitter: { card: 'summary_large_image' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

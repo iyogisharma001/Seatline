@@ -97,8 +97,8 @@ With the Redis fast path, the median hold request was about 40% faster. Total ti
 ## Tests
 
 ```bash
-npm test                              # 91 tests on a separate <db>_test database
-npm run build && npm run test:e2e     # 8 browser journeys (uses your installed Chrome)
+npm test                              # 92 tests on a separate <db>_test database
+npm run build && npm run test:e2e     # 12 browser tests (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
 
