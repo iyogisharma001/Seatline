@@ -212,4 +212,36 @@ test('non-admins cannot open the admin console', async ({ page }) => {
   await register(page, 'Casey');
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/$/);
+  expect((await page.request.get('/api/admin/events')).status()).toBe(403);
+});
+
+test('anyone can see the organiser view, but nothing private and no controls', async ({ page, request }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'See the organiser view' }).click();
+  await expect(page.getByRole('heading', { name: 'Organiser view' })).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(6);
+  await expect(page.locator('tbody')).toContainText('On sale');
+  await expect(page.locator('main').locator('button, select, input, form')).toHaveCount(0);
+  await expect(page.getByText('Recent activity')).toHaveCount(0);
+
+  // What the server sends, as a page and as client-navigation data: more can be in there than on the screen.
+  for (const headers of [{}, { RSC: '1' }] as Record<string, string>[]) {
+    const body = await (await request.get('/organiser', { headers })).text();
+    expect(body).toContain('Midnight Frequencies');
+    // Buyers, the admin, the draft and the activity types left by the tests above.
+    for (const secret of ['Riley', 'Rival', 'Other buyers', '@e2e.test', '@demo.test', ADMIN_EMAIL, 'Timezone check', 'order.paid', 'ticket.checked_in']) {
+      expect(body).not.toContain(secret);
+    }
+  }
+
+  // The real console stays shut.
+  await page.goto('/admin');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  const locked = await Promise.all([
+    request.get('/api/admin/events'),
+    request.post('/api/admin/events', { data: {} }),
+    request.patch('/api/admin/events/any', { data: { status: 'CANCELLED' } }),
+    request.post('/api/admin/check-in', { data: { code: 'ABCD' } }),
+  ]);
+  expect(locked.map((r) => r.status())).toEqual([401, 401, 401, 401]);
 });

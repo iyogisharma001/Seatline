@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEMO_EVENT_SLUGS } from '@/lib/demo-events';
 import { eventDate } from '@/lib/format';
 import { testDatabaseUrl } from './test-db';
 
@@ -86,9 +87,7 @@ describe('demo seed on a database that is already live', () => {
     const old = await db.event.findUniqueOrThrow({ where: { slug: 'midnight-frequencies' } });
     seed();
     const events = await demoEvents();
-    expect(events.map((e) => e.slug)).toEqual([
-      'build-systems-summit', 'city-derby-night', 'jazz-after-dark', 'midnight-frequencies', 'stand-up-saturdays', 'the-glass-orchard',
-    ]);
+    expect(events.map((e) => e.slug)).toEqual(DEMO_EVENT_SLUGS);
     expect(new Set(events.map((e) => e.category)).size).toBe(5);
     expect(new Set(events.map((e) => e.startsAt.toISOString().slice(0, 10))).size).toBe(6);
     for (const e of events) expect(e.startsAt.getTime()).toBeGreaterThan(Date.now() + 182 * DAY);

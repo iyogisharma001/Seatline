@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Category, Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { buildSeats, slugify } from './seating';
+import { DEMO_EVENT_SLUGS } from './demo-events';
 import { badRequest, notFound } from './errors';
 import { MAX_PRICE_PAISE, money } from './format';
 import { fromLocalTime, LOCAL_TIME } from './timezone';
@@ -96,20 +97,20 @@ export async function createEvent(input: CreateEventInput) {
   });
 }
 
-/** Dashboard numbers for the admin console. */
-export async function adminOverview() {
-  const events = await prisma.event.findMany({ include: { venue: true }, orderBy: { startsAt: 'asc' } });
-  const counts = await seatCounts(events.map((e) => e.id));
-  const revenue = await prisma.order.groupBy({ by: ['eventId'], where: { status: 'PAID' }, _sum: { totalCents: true } });
-  const revenueByEvent = new Map(revenue.map((r) => [r.eventId, r._sum.totalCents ?? 0]));
-  const checkedIn = await prisma.ticket.groupBy({ by: ['eventId'], where: { checkedInAt: { not: null } }, _count: true });
-  const checkedInByEvent = new Map(checkedIn.map((c) => [c.eventId, c._count]));
-  const [activity, paidOrders, failedPayments, refunds] = await Promise.all([
-    prisma.activity.findMany({ orderBy: { createdAt: 'desc' }, take: 15 }),
-    prisma.order.count({ where: { status: 'PAID' } }),
-    prisma.payment.count({ where: { status: 'FAILED' } }),
-    prisma.payment.count({ where: { status: 'REFUNDED' } }),
+/** Adds seat counts, revenue and check-ins to events, with totals over the same events. Only reads. */
+async function withSales<E extends { id: string }>(events: E[]) {
+  const ids = events.map((e) => e.id);
+  const inEvents = { eventId: { in: ids } };
+  const [counts, revenue, checkedIn, paidOrders, failedPayments, refunds] = await Promise.all([
+    seatCounts(ids),
+    prisma.order.groupBy({ by: ['eventId'], where: { ...inEvents, status: 'PAID' }, _sum: { totalCents: true } }),
+    prisma.ticket.groupBy({ by: ['eventId'], where: { ...inEvents, checkedInAt: { not: null } }, _count: true }),
+    prisma.order.count({ where: { ...inEvents, status: 'PAID' } }),
+    prisma.payment.count({ where: { order: inEvents, status: 'FAILED' } }),
+    prisma.payment.count({ where: { order: inEvents, status: 'REFUNDED' } }),
   ]);
+  const revenueByEvent = new Map(revenue.map((r) => [r.eventId, r._sum.totalCents ?? 0]));
+  const checkedInByEvent = new Map(checkedIn.map((c) => [c.eventId, c._count]));
 
   const rows = events.map((e) => {
     const c = counts.get(e.id) ?? { total: 0, available: 0, booked: 0, held: 0 };
@@ -119,5 +120,33 @@ export async function adminOverview() {
     (t, r) => ({ revenueCents: t.revenueCents + r.revenueCents, sold: t.sold + r.booked, capacity: t.capacity + r.total, held: t.held + r.held }),
     { revenueCents: 0, sold: 0, capacity: 0, held: 0 },
   );
-  return { rows, totals: { ...totals, paidOrders, failedPayments, refunds }, activity };
+  return { rows, totals: { ...totals, paidOrders, failedPayments, refunds } };
+}
+
+/** Dashboard numbers for the admin console. */
+export async function adminOverview() {
+  const events = await prisma.event.findMany({ include: { venue: true }, orderBy: { startsAt: 'asc' } });
+  const [sales, activity] = await Promise.all([withSales(events), prisma.activity.findMany({ orderBy: { createdAt: 'desc' }, take: 15 })]);
+  return { ...sales, activity };
+}
+
+/**
+ * The same numbers for anyone, signed in or not: demo events only, never drafts, and
+ * nothing about buyers. Every field is named here, so a new column cannot leak by itself.
+ */
+export async function publicOverview() {
+  const events = await prisma.event.findMany({
+    where: { slug: { in: DEMO_EVENT_SLUGS }, status: { not: 'DRAFT' } },
+    select: { id: true, slug: true, title: true, startsAt: true, status: true, venue: { select: { name: true, timezone: true } } },
+    orderBy: { startsAt: 'asc' },
+  });
+  const { rows, totals } = await withSales(events);
+  return {
+    rows: rows.map((r) => ({
+      slug: r.slug, title: r.title, startsAt: r.startsAt.toISOString(), status: r.status as 'ON_SALE' | 'CANCELLED',
+      venue: { name: r.venue.name, timezone: r.venue.timezone },
+      total: r.total, booked: r.booked, held: r.held, available: r.available, revenueCents: r.revenueCents, checkedIn: r.checkedIn,
+    })),
+    totals,
+  };
 }
