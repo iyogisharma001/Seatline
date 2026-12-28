@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/db';
 import { createEvent, createEventSchema } from '@/lib/catalog';
-import { dateParts, eventDate, MAX_PRICE_PAISE, money } from '@/lib/format';
+import { dateParts, eventDate, eventSummary, MAX_PRICE_PAISE, money, priceRange } from '@/lib/format';
 import { daysAheadAt, fromLocalTime, toLocalTime } from '@/lib/timezone';
 
 it('shows paise as rupees, with Indian commas and paise only when there are some', () => {
@@ -14,6 +14,18 @@ it('accepts seat prices from ₹1 to ₹1,00,000', () => {
   expect(price.parse(MAX_PRICE_PAISE)).toBe(10_000_000);
   expect(() => price.parse(99)).toThrow('must be at least ₹1');
   expect(() => price.parse(MAX_PRICE_PAISE + 1)).toThrow('must be at most ₹1,00,000');
+});
+
+it('sums up an event for link previews', () => {
+  const event = {
+    subtitle: 'Live electronic set', status: 'ON_SALE', startsAt: new Date('2027-12-24T14:30:00Z'), standardPriceCents: 79900, premiumPriceCents: 199900,
+    venue: { name: 'Lumen Concert Hall', city: 'Bengaluru', timezone: 'Asia/Kolkata' },
+  };
+  expect(eventSummary(event)).toBe('₹799 to ₹1,999. Fri, Dec 24, 2027, 8:00 PM IST at Lumen Concert Hall, Bengaluru. Live electronic set.');
+  expect(eventSummary({ ...event, subtitle: '' })).toBe('₹799 to ₹1,999. Fri, Dec 24, 2027, 8:00 PM IST at Lumen Concert Hall, Bengaluru.');
+  expect(eventSummary({ ...event, status: 'CANCELLED' })).toMatch(/^This event has been cancelled\. Fri/);
+  expect(priceRange({ standardPriceCents: 50000, premiumPriceCents: 50000 })).toBe('₹500');
+  expect(priceRange({ standardPriceCents: 90000, premiumPriceCents: 50000 })).toBe('₹500 to ₹900');
 });
 
 const EIGHT_PM_IST = new Date('2027-12-24T14:30:00Z');

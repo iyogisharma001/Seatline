@@ -10,6 +10,21 @@ export function money(paise: number): string {
   return rupees.format(paise / 100);
 }
 
+/** "₹799 to ₹1,999", or a single price when both tiers cost the same. */
+export function priceRange(event: { standardPriceCents: number; premiumPriceCents: number }): string {
+  const [low, high] = [event.standardPriceCents, event.premiumPriceCents].sort((a, b) => a - b);
+  return low === high ? money(low) : `${money(low)} to ${money(high)}`;
+}
+
+/** One or two sentences about an event for link previews and search results. */
+export function eventSummary(event: {
+  subtitle: string; status: string; startsAt: Date; standardPriceCents: number; premiumPriceCents: number; venue: { name: string; city: string; timezone: string };
+}): string {
+  const about = event.subtitle && (/[.!?]$/.test(event.subtitle) ? event.subtitle : `${event.subtitle}.`);
+  const facts = `${eventDate(event.startsAt, event.venue.timezone)} at ${event.venue.name}, ${event.venue.city}.`;
+  return [event.status === 'CANCELLED' ? 'This event has been cancelled.' : `${priceRange(event)}.`, facts, about].filter(Boolean).join(' ');
+}
+
 /** A date on the venue's clock, whatever zone the server runs in. */
 export function eventDate(date: Date | string, timeZone: string): string {
   const d = new Date(date);

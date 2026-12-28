@@ -9,6 +9,7 @@ if [ "$VERCEL_ENV" = "production" ]; then
 fi
 
 npx next build
+node scripts/check-share-fonts.mjs
 
 # Seeding comes last, so a failed build never changes the live events.
 if [ "$VERCEL_ENV" = "production" ]; then
