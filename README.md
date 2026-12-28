@@ -4,7 +4,7 @@
 
 A full-stack ticketing platform. Buyers pick exact seats on a live map, hold them while they pay, and get QR tickets. Organisers get a sales dashboard, event management and door check-in.
 
-**Live demo:** [seatline-flame.vercel.app](https://seatline-flame.vercel.app)
+**Live demo:** [seatline-flame.vercel.app](https://seatline-flame.vercel.app) · [organiser view](https://seatline-flame.vercel.app/organiser)
 
 **Why it is interesting:** when a popular event goes on sale, hundreds of people click the same seats in the same second. The booking engine makes sure each seat is sold once, each order is charged once and each ticket is admitted once, even when requests race, retry or arrive late.
 
@@ -24,6 +24,7 @@ Try it at [seatline-flame.vercel.app](https://seatline-flame.vercel.app):
 2. Create an account with any made-up email, then hold the seats.
 3. Pay with the simulated gateway. It asks for no card details, and no money moves.
 4. Open **My tickets** to see your QR ticket.
+5. Open the [organiser view](https://seatline-flame.vercel.app/organiser) to see the sales dashboard. It needs no login and is view only.
 
 The first page can take a few seconds to load if nobody has visited for a while.
 
@@ -50,6 +51,7 @@ Payments use a simulated gateway, and no money moves. Tick "Simulate a declined 
 
 - **Buyers:** search and filter events, a seat map that refreshes every 4 seconds, seats that stay picked while you sign in, timed holds (8 minutes by default), checkout with retry after a decline, QR tickets and order history.
 - **Organisers:** revenue and occupancy dashboard, event creation with generated seating and two price tiers, start times on the venue's own clock, publish or cancel an event, and door check-in by typed code or USB/Bluetooth scanner.
+- **Visitors:** a public, view-only copy of the dashboard at `/organiser`. It covers the demo events only, leaves out drafts and anything about buyers, and never writes to the database.
 
 ## How the booking engine works
 
@@ -95,8 +97,8 @@ With the Redis fast path, the median hold request was about 40% faster. Total ti
 ## Tests
 
 ```bash
-npm test                              # 84 tests on a separate <db>_test database
-npm run build && npm run test:e2e     # 6 browser journeys (uses your installed Chrome)
+npm test                              # 91 tests on a separate <db>_test database
+npm run build && npm run test:e2e     # 8 browser journeys (uses your installed Chrome)
 npm run typecheck && npm run lint
 ```
 
@@ -140,7 +142,7 @@ Holds, payments, logins and registrations are rate limited, in Redis when it is 
 
 ## Deploying to Vercel
 
-`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, builds, then updates the admin login and runs the demo seed. The seed adds whichever of the six demo events are missing, months ahead, and moves the ones on sale further ahead when any is less than 30 days away. It never changes orders, tickets, events made in the admin console, or the status of a demo event you cancelled or unpublished. Migrations must stay additive, because the previous version keeps running until the new one is ready. Preview deploys only build, so a branch can never migrate the live database.
+`vercel.json` sets the build command and region. A production deploy applies migrations over `DATABASE_URL_UNPOOLED`, builds, then updates the admin login and runs the demo seed. The seed adds whichever of the six demo events are missing, months ahead, and moves the ones on sale further ahead when any is less than 30 days away. It also moves demo seats that can still be bought from their old dollar prices to rupees, once. It never changes orders, tickets, events made in the admin console, or the status of a demo event you cancelled or unpublished. Migrations must stay additive, because the previous version keeps running until the new one is ready. Preview deploys only build, so a branch can never migrate the live database.
 
 Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the **Production** environment only. There is no background worker to host, because expired holds are released when an event is viewed or a seat is held.
 
@@ -149,7 +151,7 @@ Set `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct), `REDIS_URL`, `ADM
 ```
 src/lib/           booking engine, seat locks, payments, auth, rate limits
 src/app/api/       REST route handlers
-src/app/           pages: events, checkout, orders, tickets, admin
+src/app/           pages: events, checkout, orders, tickets, organiser view, admin
 src/components/    seat picker, checkout panel, tickets, admin widgets
 prisma/            schema, migrations, demo seed
 tests/             unit/ (Vitest, real PostgreSQL) and e2e/ (Playwright)

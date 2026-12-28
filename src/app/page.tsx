@@ -20,9 +20,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
     <>
       <section className="grid gap-x-12 gap-y-3 py-6 md:grid-cols-[1.6fr_1fr] md:items-end md:py-9">
         <h1 className="display text-[min(1.5rem,6.2vw)] text-balance md:text-5xl">Pick the seat. Hold it. You’re in.</h1>
-        <p className="md:text-lg">
-          Live seat maps, guaranteed holds while you pay, and QR tickets the moment checkout finishes.
-        </p>
+        <div className="md:text-lg">
+          <p>Live seat maps, guaranteed holds while you pay, and QR tickets the moment checkout finishes.</p>
+          <Link href="/organiser" className="link inline-block py-1.5">See the organiser view</Link>
+        </div>
       </section>
 
       <div className="mb-6 flex flex-col gap-3 border-t-4 border-ink pt-4 md:mb-8 lg:flex-row lg:items-center lg:justify-between">
